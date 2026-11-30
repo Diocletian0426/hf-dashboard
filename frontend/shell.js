@@ -82,16 +82,11 @@
     { href: "tooling.html",         label: "Tooling",         icon: "tooling"    },
     { href: "delivery-status.html", label: "Delivery Status", icon: "delivery"   },
     { href: "manpower.html",        label: "Manpower",        icon: "manpower"   },
-    { href: "attendance.html",      label: "Attendance",      icon: "attendance" },
-    // the office's half of the punch app's missed-shift / change-times asks;
-    // its own page because attendance.html is not ours to edit
-    { href: "requests.html",        label: "Requests",        icon: "requests"   },
-    // the Exceptions queue (DB 0124): only for logins holding attendance.edit
-    // (the allowed() filter below) — it is a page of things to settle
-    { href: "exceptions.html",      label: "Exceptions",      icon: "exceptions" },
-    // the leave register (DB 0134): who is on leave and when, Add Leave, Cancel.
-    // Only for logins holding leave.view (the allowed() filter below).
-    { href: "leave.html",           label: "Leave",           icon: "leave"      },
+    // ONE entry for the four attendance pages (owner, 30 Nov 2026): Requests,
+    // Exceptions and Leave are reached by the tabs at the top of the page
+    // (initAttTabs below), not from the menu. The entry opens the first of
+    // the four this login may open, and lights up on all of them.
+    { href: "attendance.html",      label: "Attendance",      icon: "attendance", group: "att" },
     { href: "tests.html",           label: "Tests",           icon: "tests"      },
     { href: "bore-logs.html",       label: "Bore Logs",       icon: "borelogs"   },
     // only appears for logins holding users.view (the allowed() filter below)
@@ -133,6 +128,9 @@
     "users.html":      "users.view",      // admin — writes carry their own DB gates
     "roles.html":      "users.view"       // read-only reference, reached from users.html
   };
+
+  // the four attendance pages behind the one "Attendance" menu entry, in tab order
+  var ATT_GROUP = ["attendance.html", "requests.html", "exceptions.html", "leave.html"];
 
   // project-scoped pages: they get the context bar and light up "Projects"
   var PROJECT_PAGES = {
@@ -261,6 +259,126 @@
         window.location.href = page + "?project=" + encodeURIComponent(this.value);
       });
     }).catch(function () { /* keep the plain breadcrumb */ });
+  }
+
+  /* ---- the Attendance tabs (owner, 30 Nov 2026) ----
+     Attendance, Requests, Exceptions and Leave were four menu entries for one
+     job: making each worker's day right for payroll. They are ONE entry now,
+     and these tabs sit at the top of each of the four pages:
+         Day | Month | To Settle (n) | Leave
+     To Settle = what waits for the office: the workers' requests and the
+     days the system could not price, as two lists under the one tab.
+     The pages themselves are untouched; this only changes how they are
+     reached. A tab shows only for a login that may open its page. */
+
+  function attQuery(extra) {
+    var demo = new URLSearchParams(window.location.search).get("demo") === "1";
+    var parts = (extra ? [extra] : []).concat(demo ? ["demo=1"] : []);
+    return parts.length ? "?" + parts.join("&") : "";
+  }
+
+  // which tab the page on screen is
+  function attTabOf(page) {
+    if (page === "leave.html") return "leave";
+    if (page === "requests.html" || page === "exceptions.html") return "settle";
+    // attendance.html: the view in the address, else the one this person used
+    // last (the page itself opens on that one)
+    var p = new URLSearchParams(window.location.search), saved = null;
+    try { saved = localStorage.getItem("att.view"); } catch (e) { /* private mode */ }
+    if (p.get("view") === "month") return "month";
+    if (!p.has("view") && !p.has("date") && saved === "month") return "month";
+    return "day";
+  }
+
+  function buildAttTabs(page, acc) {
+    var can = {};
+    ATT_GROUP.forEach(function (p) { can[p] = allowed(p, acc); });
+    var on = attTabOf(page);
+    var settleHref = can["requests.html"] ? "requests.html" : can["exceptions.html"] ? "exceptions.html" : "";
+    function tab(key, href, label, extra) {
+      return '<a href="' + href + '" data-att-tab="' + key + '"' + (on === key ? ' class="on" aria-current="page"' : "") + ">" +
+             label + (extra || "") + "</a>";
+    }
+    var h = "";
+    if (can["attendance.html"]) {
+      h += tab("day", "attendance.html" + attQuery("view=day"), "Day");
+      h += tab("month", "attendance.html" + attQuery("view=month"), "Month");
+    }
+    if (settleHref) h += tab("settle", settleHref + attQuery(), "To Settle", '<b class="att-n" id="att-n-settle" hidden></b>');
+    if (can["leave.html"]) h += tab("leave", "leave.html" + attQuery(), "Leave");
+    var sub = "";
+    if (on === "settle" && can["requests.html"] && can["exceptions.html"]) {
+      sub = '<div class="att-subtabs">' +
+        '<a href="requests.html' + attQuery() + '"' + (page === "requests.html" ? ' class="on" aria-current="page"' : "") +
+          '>Requests<b class="att-n" id="att-n-req" hidden></b></a>' +
+        '<a href="exceptions.html' + attQuery() + '"' + (page === "exceptions.html" ? ' class="on" aria-current="page"' : "") +
+          '>Exceptions<b class="att-n" id="att-n-exc" hidden></b></a>' +
+      "</div>";
+    }
+    return '<nav class="att-tabs" aria-label="Attendance">' + h + "</nav>" + sub;
+  }
+
+  // the counts: what waits for the office. A failed read leaves the tab bare.
+  function fillAttCounts(page, acc) {
+    // ?demo=1: a demo page answers only its OWN reads with invented rows, so only
+    // those are asked; any other read would go to the real database
+    var demo = new URLSearchParams(window.location.search).get("demo") === "1";
+    var DEMO_READS = { "attendance.html": "exc", "requests.html": "req leave", "exceptions.html": "exc", "leave.html": "leave" };
+    function may(kind) { return !demo || (" " + (DEMO_READS[page] || "") + " ").indexOf(" " + kind + " ") !== -1; }
+    function put(id, n) {
+      var el = document.getElementById(id);
+      if (!el || n === null) return;
+      el.textContent = String(n);
+      el.hidden = !(n > 0);
+    }
+    var jobs = [
+      // the workers' attendance requests still waiting
+      (may("req") && allowed("requests.html", acc) && typeof Dash.getAttendanceRequests === "function")
+        ? Dash.getAttendanceRequests({ status: "pending" }).then(function (r) {
+            var rows = Array.isArray(r) ? r : ((r && r.requests) || []);
+            return rows.filter(function (x) { return !x.status || x.status === "pending"; }).length;
+          }).catch(function () { return null; })
+        : Promise.resolve(null),
+      // the leave requests still waiting (they are answered on the Requests page)
+      (may("leave") && allowed("requests.html", acc) && Dash.can("leave.view") && typeof Dash.getLeaveList === "function")
+        ? Dash.getLeaveList({ status: "pending" }).then(function (r) { return (r || []).length; }).catch(function () { return null; })
+        : Promise.resolve(null),
+      // the days the system could not price
+      (may("exc") && allowed("exceptions.html", acc) && typeof Dash.getPunchExceptions === "function")
+        ? Dash.getPunchExceptions(null, null).then(function (r) { return Array.isArray(r) ? r.length : null; }).catch(function () { return null; })
+        : Promise.resolve(null)
+    ];
+    Promise.all(jobs).then(function (n) {
+      var req = (n[0] === null && n[1] === null) ? null : (n[0] || 0) + (n[1] || 0);
+      var exc = n[2];
+      put("att-n-req", req);
+      put("att-n-exc", exc);
+      put("att-n-settle", (req === null && exc === null) ? null : (req || 0) + (exc || 0));
+    });
+  }
+
+  function initAttTabs(page, acc) {
+    if (ATT_GROUP.indexOf(page) === -1) return;
+    var main = document.getElementById("main");
+    if (!main) return;
+    var holder = document.createElement("div");
+    holder.className = "att-tabs-wrap";
+    holder.innerHTML = buildAttTabs(page, acc);
+    main.insertBefore(holder, main.firstChild);
+    document.body.classList.add("has-att-tabs");
+    holder.addEventListener("click", function (ev) {
+      var a = ev.target.closest ? ev.target.closest("a[data-att-tab]") : null;
+      if (!a) return;
+      var key = a.getAttribute("data-att-tab");
+      if (key !== "day" && key !== "month") return;
+      // remember the view, as the page's own switch does
+      try { localStorage.setItem("att.view", key); } catch (e) { /* private mode */ }
+      // on the Attendance page itself the page's own switch does the move: it
+      // keeps the day, the site and the filters in the address
+      var own = document.querySelector('#view-switch [data-view="' + key + '"]');
+      if (page === "attendance.html" && own) { ev.preventDefault(); own.click(); }
+    });
+    fillAttCounts(page, acc);
   }
 
   /* ---- global search ----
@@ -598,9 +716,16 @@
     var nav = document.getElementById("nav");
     if (nav) {
       var links = NAV_LINKS
-        .filter(function (l) { return allowed(l.href, acc); })
         .map(function (l) {
-          var active = (l.href === page || PROJECT_PAGES[page] !== undefined && l.href === "projects.html");
+          if (l.group !== "att") return l;
+          // the Attendance entry: the first of its pages this login may open
+          var first = ATT_GROUP.filter(function (p) { return allowed(p, acc); })[0];
+          return first ? { href: first, label: l.label, icon: l.icon, group: l.group } : null;
+        })
+        .filter(function (l) { return l && allowed(l.href, acc); })
+        .map(function (l) {
+          var active = (l.href === page || PROJECT_PAGES[page] !== undefined && l.href === "projects.html" ||
+                        l.group === "att" && ATT_GROUP.indexOf(page) !== -1);
           return '<a href="' + l.href + '"' + (active ? ' class="active"' : "") + ">" +
                  icon(l.icon) + "<span>" + l.label + "</span></a>";
         })
@@ -722,6 +847,8 @@
       }
       return;
     }
+
+    initAttTabs(page, acc);                       // Day | Month | To Settle | Leave, on the four attendance pages
 
     // page scripts hook their loading here (runs only when access is allowed)
     if (typeof window.onShellReady === "function") window.onShellReady(profile);

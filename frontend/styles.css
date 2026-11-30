@@ -4029,3 +4029,26 @@ button.switch.exc { box-shadow: 0 0 0 2px var(--amber-soft); border-color: var(-
 .ph-view-acts { display: flex; gap: var(--sp-2); align-items: center; }
 .ph-view-acts .ph-n { color: #cbd5e1; font-size: var(--fs-sm); min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 @media print { .ph-mark, .pl-photo, .ph-view { display: none !important; } }
+
+/* ---- the Attendance tabs: Day | Month | To Settle | Leave (shell.js, owner 30 Nov 2026) ---- */
+.att-tabs-wrap { margin: 0 0 var(--sp-5); }
+.att-tabs { display: flex; gap: var(--sp-1); border-bottom: 1px solid var(--line-strong); overflow-x: auto; }
+.att-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; margin-bottom: -1px;
+              font-size: var(--fs-md); color: var(--ink-2); text-decoration: none; white-space: nowrap;
+              border-bottom: 2px solid transparent; }
+.att-tabs a:hover { color: var(--ink); }
+.att-tabs a.on { color: var(--brand-ink); font-weight: 600; border-bottom-color: var(--brand); }
+.att-n { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: var(--r-pill); text-align: center;
+         font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums;
+         background: var(--danger-soft); color: var(--danger-ink); }
+.att-n[hidden] { display: none; }
+.att-subtabs { display: flex; gap: var(--sp-2); margin-top: var(--sp-3); }
+.att-subtabs a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: var(--r-pill);
+                 font-size: var(--fs-sm); color: var(--ink-2); text-decoration: none;
+                 background: var(--surface-2); border: 1px solid var(--line-strong); }
+.att-subtabs a:hover { color: var(--ink); }
+.att-subtabs a.on { color: #fff; background: var(--charcoal); border-color: var(--charcoal); }
+/* the tabs say Day / Month and count what waits: the page's own switch and
+   its "Exceptions: n Open" link would say it twice */
+body.has-att-tabs #view-switch, body.has-att-tabs #exc-link { display: none; }
+@media print { .att-tabs-wrap { display: none !important; } }
