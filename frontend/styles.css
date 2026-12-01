@@ -4029,3 +4029,10 @@ button.switch.exc { box-shadow: 0 0 0 2px var(--amber-soft); border-color: var(-
 .ph-view-acts { display: flex; gap: var(--sp-2); align-items: center; }
 .ph-view-acts .ph-n { color: #cbd5e1; font-size: var(--fs-sm); min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 @media print { .ph-mark, .pl-photo, .ph-view { display: none !important; } }
+
+/* ---- the correction form's result line (correct-form.js, owner 1 Dec 2026) ---- */
+.cf-result { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cf-result:empty { display: none; }
+.cf-result.is-long { color: var(--danger-ink); font-weight: 600; }
+.corr-result { grid-column: 2 / -1; }
+.corr-result .cf-result { margin-top: 0; }

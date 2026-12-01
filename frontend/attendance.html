@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus — Attendance</title>
-  <link rel="stylesheet" href="styles.css?v=20261124" />
+  <link rel="stylesheet" href="styles.css?v=20261201" />
 </head>
 <body class="att-readable">
 
@@ -282,7 +282,7 @@
        Delete this line + attendance-demo.js before the pilot starts. -->
   <script src="attendance-demo.js"></script>
   <script src="xlsx-lite.js"></script>
-  <script src="correct-form.js?v=20261028"></script>
+  <script src="correct-form.js?v=20261201"></script>
   <script src="shell.js"></script>
 
   <script>
@@ -2083,6 +2083,8 @@
           '<span class="gk">In</span><div data-cell="in"' + (inChanged ? ' class="changed"' : "") + ">" + origCell(tapIn, pin) + "</div><div data-cell=\"in-new\"" + (inChanged ? ' class="changed"' : "") + ">" + corrIn + "</div>" +
           '<span class="gk">Out</span><div data-cell="out"' + (outChanged ? ' class="changed"' : "") + ">" + origCell(tapOut, pout) + "</div><div data-cell=\"out-new\"" + (outChanged ? ' class="changed"' : "") + ">" + corrOut + "</div>" +
           (editable ? '<label class="corr-next"><input type="checkbox" data-cf="next"' + (f.next ? " checked" : "") + dis + "> Punch Out Was The Next Day (" + esc(friendlyDate(shiftDay(s.workDate, 1))) + ")</label>" : "") +
+          // 1 Dec 2026: where the ruling ends and how long it makes the day, always on screen
+          (editable ? '<div class="corr-result">' + (CorrectForm.resultHtml ? CorrectForm.resultHtml(s, f) : "") + "</div>" : "") +
         "</div>" + locLine;
 
       // Hours: the figure now, and the figure the ruling would give (from the database).
@@ -2215,7 +2217,7 @@
         return;
       }
       // read the pair with a stand-in reason: a missing reason stops a save, not the figure
-      var got = CorrectForm.read(CORR.spec, Object.assign({}, CORR.form, { why: CORR.form.why || "preview" }));
+      var got = CorrectForm.read(CORR.spec, Object.assign({}, CORR.form, { why: CORR.form.why || "preview", longOk: true }));
       var st = CorrectForm.standing(CORR.spec);
       // nothing moved: the figure is the one under Current
       if (!corrEdited("tIn") && !corrEdited("tOut")) { CORR.preview = null; CORR.previewKey = ""; corrPaintPreview(); return; }
@@ -2506,6 +2508,8 @@
         if (!k || !CORR.open) return;
         if (k === "next") CORR.form.next = ev.target.checked; else CORR.form[k] = ev.target.value;
         if (ev.target.getAttribute("aria-invalid")) ev.target.removeAttribute("aria-invalid");
+        // 1 Dec 2026: a new Punch Out time unticks a next-day box the office did not tick; the result line follows
+        if (CORR.mode === "correct" && CorrectForm.touch) { CorrectForm.touch(CORR.spec, CORR.form, k); CorrectForm.paint(el, CORR.spec, CORR.form); }
         corrTouch();
         clearTimeout(timer); timer = setTimeout(corrPreview, 350);
       }
