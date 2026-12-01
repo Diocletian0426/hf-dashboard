@@ -23,7 +23,7 @@
 // THE NEXT-DAY GUARD (owner, 1 Dec 2026). A worker who forgot to punch out and
 // tapped out the next morning opened this form with "Punch Out Was The Next
 // Day" already ticked; the office typed the real finish (6:00 PM) and saved a
-// 37-hour day, seven times. Three things stop it, all in this file:
+// 37-hour day, six times in November 2026. Three things stop it, all in this file:
 //   1. typing a new Punch Out time UNTICKS the box, unless the office ticked
 //      it itself or an office ruling already stands on the next day. A real
 //      overnight finish takes one deliberate tick.          -> touch()
