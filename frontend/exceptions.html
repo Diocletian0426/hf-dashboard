@@ -215,7 +215,7 @@
   <script src="config.js"></script>
   <script src="dashboard-client.js"></script>
   <script src="ui.js"></script>
-  <script src="correct-form.js"></script>
+  <script src="correct-form.js?v=20261201"></script>
   <!-- DEV ONLY: does nothing unless the URL has ?demo=1, and never writes.
        Must sit BEFORE shell.js (it stands in for the sign-in the shell asks
        for). Delete this line + exceptions-demo.js before the pilot starts. -->
@@ -1117,6 +1117,9 @@
           var f = ev.target.getAttribute && ev.target.getAttribute("data-cf");
           if (f && X.act.form) {
             X.act.form[f] = f === "next" ? ev.target.checked : ev.target.value;
+            // 1 Dec 2026: a new Punch Out time unticks a next-day box the office did not tick; the result line follows
+            var fr = X.act.act === "rule" ? byKey(X.act.key) : null;
+            if (fr && CorrectForm.touch) { CorrectForm.touch(formSpec(fr), X.act.form, f); CorrectForm.paint(ev.target.closest(".cf"), formSpec(fr), X.act.form); }
             if (X.act.invalid === f) {
               X.act.invalid = ""; X.act.err = "";
               ev.target.removeAttribute("aria-invalid");

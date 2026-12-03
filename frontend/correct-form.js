@@ -20,6 +20,19 @@
 // the buttons data-cf-save / data-cf-cancel. The page keeps `form` in its own
 // state and updates it on input, so a re-render never loses what was typed.
 //
+// THE NEXT-DAY GUARD (owner, 1 Dec 2026). A worker who forgot to punch out and
+// tapped out the next morning opened this form with "Punch Out Was The Next
+// Day" already ticked; the office typed the real finish (6:00 PM) and saved a
+// 37-hour day, six times in November 2026. Three things stop it, all in this file:
+//   1. typing a new Punch Out time UNTICKS the box, unless the office ticked
+//      it itself or an office ruling already stands on the next day. A real
+//      overnight finish takes one deliberate tick.          -> touch()
+//   2. the result is always on screen: "Ends Fri, 6 Nov, 6:00 PM · 37 h".
+//                                                            -> resultHtml() / paint()
+//   3. a ruling longer than LONG_HOURS is held on the first Save and says
+//      so; the second Save sends it.                         -> read()
+// The page calls touch() then paint() after storing a typed value.
+//
 // WHAT GOES TO THE DATABASE (the Attendance page's rule, kept): only the end
 // that was changed. An end left as the worker's tap goes as null ("keep the
 // tap"); an end the office ruled on before goes as that ruling, because a
@@ -29,6 +42,7 @@
   "use strict";
 
   var REASONS = ["Forgot To Punch Out", "Forgot To Punch In", "Phone Problem", "Punched At The Wrong Time"];
+  var LONG_HOURS = 16;                   // a ruled day longer than this is confirmed before it is saved
 
   var KL = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", hour12: false,
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -74,6 +88,64 @@
     return { tIn: klHHMM(s.inAt), tOut: klHHMM(s.outAt), next: nextDay(s.outAt, spec.workDate), why: "" };
   }
 
+  // the two ends as they would be saved: a changed end from the form, else what stands
+  function ends(spec, form) {
+    var s = standing(spec), date = String(spec.workDate).slice(0, 10);
+    var tIn = form.tIn || "", tOut = form.tOut || "", next = !!form.next;
+    var inNew  = (tIn && tIn !== klHHMM(s.inAt)) ? date + "T" + tIn + ":00+08:00" : null;
+    var outNew = (tOut && (tOut !== klHHMM(s.outAt) || next !== nextDay(s.outAt, date)))
+      ? (next ? addDays(date, 1) : date) + "T" + tOut + ":00+08:00" : null;
+    return { inNew: inNew, outNew: outNew, inAt: inNew || s.inAt, outAt: outNew || s.outAt, s: s };
+  }
+
+  var END_WORDS = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kuala_Lumpur", weekday: "short", day: "numeric",
+    month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+  function hoursWords(h) {
+    var mins = Math.round(h * 60), hh = Math.floor(mins / 60), mm = mins % 60;
+    return hh + " h" + (mm ? " " + mm + " min" : "");
+  }
+  // what the ruling on screen comes to: null while an end is missing or the pair does not read
+  function result(spec, form) {
+    var e = ends(spec, form);
+    if (!e.inAt || !e.outAt) return null;
+    var hours = (new Date(e.outAt).getTime() - new Date(e.inAt).getTime()) / 3600000;
+    if (!(hours > 0)) return null;
+    var end = END_WORDS.format(new Date(e.outAt)).replace(/\b(am|pm)\b/i, function (m) { return m.toUpperCase(); });
+    return { hours: hours, isLong: hours > LONG_HOURS, end: end, text: "Ends " + end + " · " + hoursWords(hours) };
+  }
+  function resultHtml(spec, form) {
+    var r = result(spec, form);
+    return '<p class="cf-result' + (r && r.isLong ? " is-long" : "") + '" data-cf-result>' + esc(r ? r.text : "") + "</p>";
+  }
+
+  // after the page stored a typed value (key = tIn | tOut | next | why): the guard's first rule.
+  // Returns true when it changed the tick, so the page repaints the box (paint does).
+  function touch(spec, form, key) {
+    if (key === "why") return false;
+    form.longOk = false;                               // the times moved: a long day is asked about again
+    if (key === "next") { form.nextTouched = true; return false; }
+    if (key !== "tOut" || form.nextTouched) return false;
+    var s = standing(spec), was = !!form.next, tOut = form.tOut || "";
+    // a ruling the office itself placed on the next day keeps its tick; the worker's
+    // own late tap does not: a new time is the same day until someone says otherwise
+    var officeNext = !!s.ruledOut && nextDay(s.ruledOut, spec.workDate);
+    form.next = (!tOut || tOut === klHHMM(s.outAt)) ? nextDay(s.outAt, spec.workDate) : officeNext;
+    return was !== form.next;
+  }
+
+  // put the form's state back on its elements without redrawing them (focus stays)
+  function paint(root, spec, form) {
+    if (!root || !root.querySelector) return;
+    var box = root.querySelector('[data-cf="next"]');
+    if (box && box.checked !== !!form.next) box.checked = !!form.next;
+    var line = root.querySelector("[data-cf-result]");
+    if (line) {
+      var r = result(spec, form);
+      line.textContent = r ? r.text : "";
+      line.classList.toggle("is-long", !!(r && r.isLong));
+    }
+  }
+
   function html(spec, form, ui) {
     ui = ui || {};
     var dis = ui.busy ? " disabled" : "";
@@ -85,6 +157,7 @@
         '<label class="cf-next"><input type="checkbox" data-cf="next"' + (form.next ? " checked" : "") + dis +
           "> Punch Out Was The Next Day</label>" +
       "</div>" +
+      resultHtml(spec, form) +
       '<div class="cf-reasons">' + REASONS.map(function (r) {
         return '<button type="button" data-cf-reason="' + esc(r) + '"' + dis + ">" + esc(r) + "</button>";
       }).join("") + "</div>" +
@@ -114,9 +187,18 @@
       return { error: "Punch Out is not after Punch In. If the worker finished after midnight, tick Punch Out Was The Next Day.", field: "tOut" };
     }
     if (!why) return { error: "Give a reason. The worker reads it in their app.", field: "why" };
+    // the guard's third rule: a long day is held once and said aloud. form.longOk is
+    // set here and cleared by touch() when a time moves, so the next Save sends it.
+    var res = result(spec, form);
+    if (res && res.isLong && !form.longOk) {
+      form.longOk = true;
+      return { error: "This makes a " + hoursWords(res.hours) + " day, ending " + res.end + ". Press Save again if that is right.",
+               field: "tOut", confirm: true };
+    }
     return { inISO: inISO, outISO: outISO, why: why };
   }
 
   window.CorrectForm = { REASONS: REASONS, reasonsFor: reasonsFor, start: start, html: html, read: read, standing: standing,
-                         klHHMM: klHHMM, klDate: klDate };
+                         klHHMM: klHHMM, klDate: klDate,
+                         LONG_HOURS: LONG_HOURS, result: result, resultHtml: resultHtml, touch: touch, paint: paint };
 })();
