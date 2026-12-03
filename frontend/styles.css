@@ -4054,8 +4054,25 @@ body.has-att-tabs #view-switch, body.has-att-tabs #exc-link { display: none; }
 @media print { .att-tabs-wrap { display: none !important; } }
 
 /* ---- the correction form's result line (correct-form.js, owner 1 Dec 2026) ---- */
-.cf-result { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cf-result { margin: 8px 0 0; font-size: 17px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .cf-result:empty { display: none; }
-.cf-result.is-long { color: var(--danger-ink); font-weight: 600; }
+.cf-result.is-warn, .cf-result.is-long, .cf-result.is-ask { display: inline-block; padding: 6px 12px; border-radius: 8px; }
+.cf-result.is-warn { color: #7a4d00; background: #fff4cc; border: 1px solid #f0cf6b; }      /* over 16 h: yellow */
+.cf-result.is-long { color: var(--danger-ink); background: #fdecec; border: 1px solid #f3b4b4; }   /* over 20 h: red */
+.cf-result.is-ask { color: var(--ink-2); background: var(--surface-2, #f3f4f6); border: 1px dashed var(--line-strong); font-weight: 500; }
+/* the hours the ruling would pay (Exceptions; Attendance has its own After Correction box) */
+.cf-priced { margin: 6px 0 0; font-size: 17px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cf-priced:empty { display: none; }
+/* the finish date: two choices, each with the length of day it gives (owner, 3 Dec 2026) */
+.cf-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.cf-days-k { font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); margin-right: 2px; }
+.cf-day { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 10px;
+  font-size: 14px; font-weight: 500; color: var(--ink); background: #fff; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cf-day:has(input:checked) { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); font-weight: 600; }
+.cf-day.is-warn { background: #fff4cc; border-color: #f0cf6b; }
+.cf-day.is-long { background: #fdecec; border-color: #f3b4b4; color: var(--danger-ink); }
+.cf-day.is-off { opacity: .55; }
+.cf-day input { margin: 0; }
+.corr-next .cf-days { margin-top: 0; }
 .corr-result { grid-column: 2 / -1; }
 .corr-result .cf-result { margin-top: 0; }

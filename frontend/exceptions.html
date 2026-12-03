@@ -73,7 +73,6 @@
     .cf { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
     .cf-times { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
     .cf-times label, .cf-why { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
-    .cf-times label.cf-next { flex-direction: row; align-items: center; gap: 6px; font-weight: 500; padding-bottom: 8px; }
     .cf-reasons { margin-top: 10px; }
     .cf-why { margin-top: 8px; }
     .cf-why input { width: 100%; box-sizing: border-box; }
@@ -215,7 +214,7 @@
   <script src="config.js"></script>
   <script src="dashboard-client.js"></script>
   <script src="ui.js"></script>
-  <script src="correct-form.js?v=20261201"></script>
+  <script src="correct-form.js?v=20261203"></script>
   <!-- DEV ONLY: does nothing unless the URL has ?demo=1, and never writes.
        Must sit BEFORE shell.js (it stands in for the sign-in the shell asks
        for). Delete this line + exceptions-demo.js before the pilot starts. -->
@@ -319,6 +318,26 @@
       return "attendance.html?date=" + encodeURIComponent(String(r.work_date).slice(0, 10)) +
              "&open=" + encodeURIComponent(r.staff_id) + (no > 1 ? "&shift=" + no : "");
     }
+    // the working hours and overtime the ruling on screen would pay: asked of the database
+    // (price_shift, 0127), never worked out here. Painted into the form without redrawing it.
+    var rulePreviewTimer = null;
+    function rulePreview(r) {
+      clearTimeout(rulePreviewTimer);
+      rulePreviewTimer = setTimeout(async function () {
+        var act = X.act;
+        if (!act || act.act !== "rule" || act.key !== rowKey(r) || !act.form) return;
+        var pr = CorrectForm.pair(formSpec(r), act.form), root = document.querySelector(".cf");
+        if (!pr) { act.priced = null; act.pricedKey = ""; CorrectForm.paintPriced(root, null); return; }
+        var key = pr.inISO + "|" + pr.outISO;
+        if (key === act.pricedKey) return;
+        act.pricedKey = key; act.priced = "pending"; CorrectForm.paintPriced(root, "pending");
+        var got = null;
+        try { got = await Dash.priceShift(r.staff_id, String(r.work_date).slice(0, 10), pr.inISO, pr.outISO, null, r.shift_no); } catch (e) { got = null; }
+        if (X.act !== act || act.pricedKey !== key) return;
+        act.priced = got; CorrectForm.paintPriced(document.querySelector(".cf"), got);
+      }, 350);
+    }
+
     function formSpec(r) {
       return { id: rowKey(r), workDate: String(r.work_date).slice(0, 10), inAt: r.in_at, outAt: r.out_at,
                officialInAt: r.official_in_at, officialOutAt: r.official_out_at, adjusted: !!r.adjusted };
@@ -496,7 +515,7 @@
         h += '<div class="ex-acts">' + b + "</div>";
         if (a === "accept" || a === "early" || a === "keep") h += confirmHtml(r);
         if (a === "rule") h += CorrectForm.html(formSpec(r), X.act.form,
-          { busy: X.act.busy, err: X.act.err, invalid: X.act.invalid });
+          { busy: X.act.busy, err: X.act.err, invalid: X.act.invalid, priced: X.act.priced });
       }
       h += '<a class="section-link ex-day-link" href="' + esc(dayHref(r)) + '">Open The Day</a>';
       return h;
@@ -1114,10 +1133,13 @@
           }
           var f = ev.target.getAttribute && ev.target.getAttribute("data-cf");
           if (f && X.act.form) {
-            X.act.form[f] = f === "next" ? ev.target.checked : ev.target.value;
-            // 1 Dec 2026: a new Punch Out time unticks a next-day box the office did not tick; the result line follows
+            X.act.form[f] = f === "next" ? CorrectForm.nextFromInput(ev.target) : ev.target.value;
+            // 3 Dec 2026: the finish date is chosen (two dates, each with its hours); a new Punch Out
+            // time where the worker's tap sat on the next day leaves the date unchosen. The result line
+            // and the hours the ruling would pay follow.
             var fr = X.act.act === "rule" ? byKey(X.act.key) : null;
             if (fr && CorrectForm.touch) { CorrectForm.touch(formSpec(fr), X.act.form, f); CorrectForm.paint(ev.target.closest(".cf"), formSpec(fr), X.act.form); }
+            if (fr && f !== "why") rulePreview(fr);
             if (X.act.invalid === f) {
               X.act.invalid = ""; X.act.err = "";
               ev.target.removeAttribute("aria-invalid");
