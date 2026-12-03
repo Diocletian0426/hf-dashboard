@@ -228,7 +228,7 @@
     var KINDS = [
       { key: "missed",      label: "Punch Out Missing", icon: "alert", tone: "bad"  },
       { key: "overlong",    label: "Overlong",          icon: "clock", tone: "bad"  },
-      { key: "early_start", label: "Early Start",       icon: "play",  tone: "warn" },
+      // Early Start is no longer an item (owner, 3 Dec 2026; DB 0145): every day counts from the normal start
       { key: "long_open",   label: "Open 20 h+",        icon: "clock", tone: "grey" }
     ];
     var KIND_ORDER = {};
@@ -510,7 +510,6 @@
                  '" aria-pressed="' + (a === act) + '">' + label + "</button>";
         }
         if (r.kind === "overlong")    b += btn("accept", "Accept As Punched", "ex-accept");
-        if (r.kind === "early_start") b += btn("early", "Credit From Punch-In", "ex-accept") + btn("keep", "Keep From Day Start");
         b += btn("rule", "Rule The Times");
         h += '<div class="ex-acts">' + b + "</div>";
         if (a === "accept" || a === "early" || a === "keep") h += confirmHtml(r);
@@ -784,7 +783,9 @@
       var got;
       try {
         got = await Promise.all([
-          Dash.getPunchExceptions(X.all ? null : X.from, X.all ? null : X.to),
+          // an early_start row (a database before 0145) is dropped: it is no longer the office's to answer
+          Dash.getPunchExceptions(X.all ? null : X.from, X.all ? null : X.to).then(function (rows) {
+            return Array.isArray(rows) ? rows.filter(function (r) { return r.kind !== "early_start"; }) : rows; }),
           Dash.getUnpricedDays(pr[0], pr[1]).catch(function (e) { return { payErr: (e && e.message) || String(e) }; }),
           Dash.getWorkRules().catch(function () { return []; })   // 0131: the words come from the rule
         ]);
