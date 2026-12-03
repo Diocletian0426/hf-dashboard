@@ -694,9 +694,10 @@
       if (r.project_name && r.weak_gps) a += " (" + WEAK_GPS + ")";
       return r.out_project_name ? (a || "—") + " → " + r.out_project_name : a;
     }
-    // the hover on the site: the full names. The assigned site is NOT shown on this page (owner, 3 Dec 2026: it would make the office ask why he punched somewhere else); Manpower holds it
+    // the hover on the site: the full names, and the assigned site as background only
     function siteTitle(r) {
       var t = siteFull(r);
+      if (has0142(r) && r.assigned_project_name && (r.weak_gps || !r.project_name)) t += (t ? ". " : "") + "Assigned Site: " + r.assigned_project_name;
       return t;
     }
     // ...and as CODES for the tables (owner, 26 Oct 2026): "HF-PAH-003 → HF-PAH-004",
