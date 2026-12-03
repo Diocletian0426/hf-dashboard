@@ -680,40 +680,20 @@
     // punch-out reads "Nara Impian → MCS Sik": where it started, where it
     // ended. out_project_name is set only when the two differ; before 0102 is
     // live it is simply absent and this is the site as before.
-    //
-    // THE SITE IS WHERE HE PUNCHED (owner, 3 Dec 2026; DB 0142). The assigned
-    // site is never shown in its place. noSiteWord: a day whose punch names no
-    // site reads "Weak GPS" (the phone gave only a rough position) or "Unknown
-    // Location" (good GPS, far from every site). weak_gps is absent before 0142
-    // is live, and the page then prints what it printed before.
-    var WEAK_GPS = "Weak GPS", UNKNOWN_LOC = "Unknown Location";
-    function has0142(r) { return r && r.weak_gps !== undefined && r.weak_gps !== null; }
-    function noSiteWord(r) { return !has0142(r) ? "" : r.weak_gps ? WEAK_GPS : UNKNOWN_LOC; }
     function siteFull(r) {
-      var a = r.project_name || noSiteWord(r);
-      if (r.project_name && r.weak_gps) a += " (" + WEAK_GPS + ")";
+      var a = r.project_name || "";
       return r.out_project_name ? (a || "—") + " → " + r.out_project_name : a;
-    }
-    // the hover on the site: the full names, and the assigned site as background only
-    function siteTitle(r) {
-      var t = siteFull(r);
-      if (has0142(r) && r.assigned_project_name && (r.weak_gps || !r.project_name)) t += (t ? ". " : "") + "Assigned Site: " + r.assigned_project_name;
-      return t;
     }
     // ...and as CODES for the tables (owner, 26 Oct 2026): "HF-PAH-003 → HF-PAH-004",
     // the full names on hover. Narrow enough that a row fits a laptop screen.
     function siteText(r) {
-      var a = siteCode(r.project_id, r.project_name) || noSiteWord(r);
-      if (r.project_name && r.weak_gps) a += " " + WEAK_GPS;
+      var a = siteCode(r.project_id, r.project_name);
       return r.out_project_name ? (a || "—") + " → " + siteCode(r.out_project_id, r.out_project_name) : a;
     }
     function siteCell(r) {
       var a = siteCode(r.project_id, r.project_name), b = r.out_project_name ? siteCode(r.out_project_id, r.out_project_name) : "";
-var none = noSiteWord(r);                        // "Weak GPS" / "Unknown Location" once 0142 is live
-      var first = a ? '<span class="sc">' + esc(a) + "</span>" + (r.weak_gps ? ' <span class="site-weak">' + WEAK_GPS + "</span>" : "")
-                    : none ? '<span class="site-none-word">' + esc(none) + "</span>" : (b ? '<span class="sc">—</span>' : "");
-      var html = (first || b) ? first + (b ? ' → <span class="sc">' + esc(b) + "</span>" : "") : "—";
-      return '<td class="site-cell" title="' + esc(siteTitle(r)) + '">' + html + "</td>";
+      var html = (a || b) ? '<span class="sc">' + esc(a || "—") + "</span>" + (b ? ' → <span class="sc">' + esc(b) + "</span>" : "") : "—";
+      return '<td class="site-cell" title="' + esc(siteFull(r)) + '">' + html + "</td>";
     }
 
     // WHAT KIND OF DAY IT WAS (DB 0103/0104): a public holiday, the site's

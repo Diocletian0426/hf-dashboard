@@ -4053,10 +4053,6 @@ button.switch.exc { box-shadow: 0 0 0 2px var(--amber-soft); border-color: var(-
 body.has-att-tabs #view-switch, body.has-att-tabs #exc-link { display: none; }
 @media print { .att-tabs-wrap { display: none !important; } }
 
-/* ---- the day's site is where he punched (DB 0142, owner 3 Dec 2026): quiet grey words ---- */
-.site-cell .site-weak, .site-cell .site-none-word { color: var(--ink-3); font-size: 12px; white-space: nowrap; }
-.site-cell .site-weak { margin-left: 4px; }
-
 /* ---- the correction form's result line (correct-form.js, owner 1 Dec 2026) ---- */
 .cf-result { margin: 8px 0 0; font-size: 17px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .cf-result:empty { display: none; }
