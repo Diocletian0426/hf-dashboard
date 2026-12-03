@@ -160,7 +160,7 @@
         <a id="punch-toggle" href="#" class="btn att-btn">Show Every Punch</a>
       </span>
     </div>
-    <!-- WHO IS NOT HERE (owner, 3 Dec 2026; DB 0136 + 0143): above the punched rows, the
+    <!-- WHO IS NOT HERE (owner, 3 Dec 2026; DB 0136 + 0143): under the punched rows, the
          workers with no punch that day, in grey; their counts are two of the status buttons -->
     <div class="table-wrap" id="day-wrap">
       <table class="att-table">
@@ -170,8 +170,9 @@
             <th class="num">Working Hours</th><th class="num">Over Time</th><th>Pay</th><th>Location</th><th class="more-th"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
-        <tbody id="gap-rows"></tbody>
         <tbody id="rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
+        <!-- the workers with no punch, in grey, UNDER the punched rows (owner, 3 Dec 2026: at the bottom by default) -->
+        <tbody id="gap-rows"></tbody>
       </table>
     </div>
 
@@ -1438,7 +1439,7 @@
     function refilterView() { applyFind(VIEW === "month" ? "month-rows" : "rows", VIEW === "month" ? 7 : 9); }
 
     /* ---- WHO HAS NOT PUNCHED (owner, 3 Dec 2026; DB 0136 + 0143) ----------------
-       The Day view lists, above the punched rows and in grey, every worker who was
+       The Day view lists, under the punched rows and in grey, every worker who was
        expected that day and has no punch: Not Punched (today), No Punch Yet
        (yesterday and the day before: a punch made offline may still arrive),
        Absent (older), On Leave, Leave Pending, Request Pending. Who is expected is
