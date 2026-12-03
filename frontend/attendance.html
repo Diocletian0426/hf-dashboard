@@ -160,9 +160,8 @@
         <a id="punch-toggle" href="#" class="btn att-btn">Show Every Punch</a>
       </span>
     </div>
-    <!-- WHO IS NOT HERE (owner, 3 Dec 2026; DB 0136 + 0143): the day's counts, and
-         above the punched rows the workers with no punch that day, in grey -->
-    <div class="gap-line" id="gap-line" hidden></div>
+    <!-- WHO IS NOT HERE (owner, 3 Dec 2026; DB 0136 + 0143): above the punched rows, the
+         workers with no punch that day, in grey; their counts are two of the status buttons -->
     <div class="table-wrap" id="day-wrap">
       <table class="att-table">
         <thead>
@@ -969,7 +968,7 @@
         none.hidden = true;
       }
       if (tbodyId === "month-rows") updateMonthTotals();
-      else paintGaps();                                // the grey no-punch rows and the count line follow the same filters
+      else { var gp = paintGaps(); shown += gp.shown; total += gp.total; }   // the grey no-punch rows follow the same filters and count as workers
       var co = document.getElementById("f-company");
       document.getElementById("company-word").textContent = co.selectedIndex >= 0 ? co.options[co.selectedIndex].text : "All";
       paintShowing(shown, total, q, company);
@@ -1078,7 +1077,8 @@
        hide how much is there. In Month a row is a worker, so the counts are
        workers; the note under the buttons gives the days behind Unpriced. */
     var VIEW = "day", LOADED = false, SHOW = "", PENDING = null;
-    var SHOW_WORDS = { unpriced: "Unpriced", progress: "In Progress", unconfirmed: "Location Unconfirmed" };
+    var SHOW_WORDS = { unpriced: "Unpriced", progress: "In Progress", unconfirmed: "Location Unconfirmed",
+                       nopunch: "Not Punched", leave: "On Leave" };   // the last two: the grey no-punch rows (Day view)
     var WHY_KEY = { "Overlong": "overlong", "No Punch Out": "missed", "Still Open": "open" };
     // the statuses one row answers to: the buttons count these, the filter matches them
     function dayStatus(r) {
@@ -1255,7 +1255,7 @@
         if (month) { by.overlong += x.overlong; by.missed += x.missed; by.open += x.open; by.other += x.other; }
         else { var p = payOf(x); if (p.key === "unpriced") by[WHY_KEY[p.why] || "other"]++; }
       });
-      var why = whyWords(by);
+      var why = whyWords(by), gc = gapCounts();
       // a count of 0 stays visible and pressable, greyed
       function chip(key, word, count, hover, cls) {
         var on = SHOW === key;
@@ -1265,11 +1265,14 @@
       }
       el.innerHTML =
         '<span class="chips">' +
-          chip("", "All", items ? items.length : 0, "") +
+          chip("", "All", items ? items.length + gc.nopunch + gc.leave : 0, "") +
           chip("unpriced", "Unpriced", n.unpriced, month
             ? "Workers with a day that has no figure" + (why ? ": " + why : "")
             : (why || "No figure until it is settled"), " chip-amber") +
           chip("progress", "In Progress", n.progress, (month ? "Workers punched" : "Punched") + " in today, not out yet") +
+          // the workers with no punch that day (Day view; DB 0136 + 0143)
+          (month ? "" : chip("nopunch", noPunchWord(), gc.nopunch, "Expected that day, no punch on record", gc.nopunch ? " chip-amber" : "") +
+                        chip("leave", "On Leave", gc.leave, "On leave that day, approved or waiting for the office")) +
         '</span><span class="chip-div" aria-hidden="true"></span><span class="chips">' +
           chip("unconfirmed", "Location Unconfirmed", n.unconfirmed,
                (month ? "Workers with a day where a punch" : "A punch") + " was outside the site, had weak GPS or matched no site") +
@@ -1444,9 +1447,9 @@
        THE SITE shown is where the worker LAST PUNCHED ("Last: HF-KDH-004, 2 Dec"),
        never his assigned site (owner, same day). Before 0143 is live the read has
        no row for today and no last site, and the page shows what it can.
-       The count line above the table follows the Company and Find filters;
-       pressing Not Punched or Punched In shows only those rows. */
-    var GAPS = [], GAP_ONLY = "";                      // GAP_ONLY: "" | "gaps" | "in"
+       Their counts sit with the other status buttons (Not Punched, On Leave): the
+       same buttons, the same way of pressing (owner, 3 Dec 2026: one kind of button). */
+    var GAPS = [];
     var GAP_WORDS = { not_punched: "Not Punched", no_punch_yet: "No Punch Yet", absent: "Absent",
                       on_leave: "On Leave", leave_pending: "Leave Pending", request_pending: "Request Pending" };
     var GAP_ORDER = ["not_punched", "no_punch_yet", "absent", "request_pending", "leave_pending", "on_leave"];
@@ -1483,43 +1486,46 @@
       var body = document.getElementById("gap-rows");
       if (body) body.innerHTML = GAPS.map(gapRowHtml).join("");
     }
-    // the Find box, the Company and the count line's own choice, applied to the grey rows; then the counts
+    // The grey rows follow the Find box and the Company like every other row, and the two
+    // status buttons they own: "Not Punched" (No Punch on an earlier date) and "On Leave".
+    // Pressed, a button shows only its rows; with nobody to show, one line says None.
+    // Returns how many grey rows are shown and how many there are, for the Showing line.
+    var DATE_SHOWN = "", KL_TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
+    function gapGroup(status) { return (status === "on_leave" || status === "leave_pending") ? "leave" : "nopunch"; }
+    function noPunchWord() { return DATE_SHOWN === KL_TODAY ? "Not Punched" : "No Punch"; }
+    // the counts on the two buttons: the Company chosen, as the other buttons count (not the Find box)
+    function gapCounts() {
+      var company = document.getElementById("f-company").value, n = { nopunch: 0, leave: 0 };
+      if (VIEW !== "month") GAPS.forEach(function (g) { if (!company || g.company_code === company) n[gapGroup(g.status)]++; });
+      return n;
+    }
     function paintGaps() {
-      var body = document.getElementById("gap-rows"), line = document.getElementById("gap-line"), rowsBody = document.getElementById("rows");
-      if (!body || !line || VIEW === "month") { if (line) line.hidden = true; return; }
+      var body = document.getElementById("gap-rows"), out = { shown: 0, total: 0 };
+      if (!body) return out;
       var q = document.getElementById("f-find").value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
       var company = document.getElementById("f-company").value;
-      var nNo = 0, nLeave = 0;
+      var mine = SHOW === "nopunch" || SHOW === "leave";
+      var none = body.querySelector("tr.gap-none"); if (none) body.removeChild(none);
       Array.prototype.forEach.call(body.children, function (tr) {
-        var key = tr.getAttribute("data-find") || "";
-        var hit = words.every(function (w) { return key.indexOf(w) !== -1; }) && (!company || tr.getAttribute("data-company") === company);
-        if (hit) { if (/^(on_leave|leave_pending)$/.test(tr.getAttribute("data-gap"))) nLeave++; else nNo++; }
-        tr.hidden = !hit || GAP_ONLY === "in" || !!SHOW;      // a status button (Unpriced, …) is about punched days only
+        var hit = words.every(function (w) { return (tr.getAttribute("data-find") || "").indexOf(w) !== -1; }) &&
+                  (!company || tr.getAttribute("data-company") === company) &&
+                  (!SHOW || SHOW === gapGroup(tr.getAttribute("data-gap"))) && !mfCount(MF);     // More Filters ask about hours: punched days only
+        tr.hidden = !hit; out.total++; if (hit) out.shown++;
       });
-      var nIn = 0;
-      Array.prototype.forEach.call(rowsBody.querySelectorAll("tr.shift-row"), function (tr) {
-        if (!tr.hidden) nIn++;
-        if (GAP_ONLY === "gaps") { tr.hidden = true; var dr = tr.nextElementSibling; if (dr && dr.classList.contains("detail-row")) dr.hidden = true; }
-      });
-      var none = rowsBody.querySelector("tr.no-match"); if (none && (GAP_ONLY === "gaps" || body.querySelector("tr:not([hidden])"))) none.hidden = true;
-      var empty = rowsBody.querySelector("td.empty"); if (empty && !rowsBody.querySelector("tr.shift-row")) empty.parentNode.hidden = GAPS.length > 0;
-      var noWord = DATE_SHOWN === KL_TODAY ? "Not Punched" : "No Punch";
-      var btn = function (k, label, n) {
-        return '<button type="button" class="gap-count' + (GAP_ONLY === k ? " on" : "") + (k === "gaps" && n ? " has" : "") + '" data-gap-only="' + k + '"' +
-               ' aria-pressed="' + (GAP_ONLY === k) + '">' + label + " <b>" + n + "</b></button>";
-      };
-      line.innerHTML = btn("in", "Punched In", nIn) + btn("gaps", noWord, nNo) +
-        '<span class="gap-count gap-plain">On Leave <b>' + nLeave + "</b></span>";
-      line.hidden = !LOADED;
+      if (mine) {
+        // the punched rows' own "no worker here" line would say it twice
+        var nm = document.querySelector("#rows tr.no-match"); if (nm) nm.hidden = true;
+        var empty = document.querySelector("#rows td.empty"); if (empty && !document.querySelector("#rows tr.shift-row")) empty.parentNode.hidden = true;
+        if (!out.shown) {
+          none = document.createElement("tr"); none.className = "gap-none";
+          none.innerHTML = '<td colspan="9" class="empty">None</td>';
+          body.appendChild(none);
+        }
+      } else {
+        var e2 = document.querySelector("#rows td.empty"); if (e2 && !document.querySelector("#rows tr.shift-row")) e2.parentNode.hidden = out.shown > 0;
+      }
+      return out;
     }
-    var DATE_SHOWN = "", KL_TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
-    document.addEventListener("click", function (ev) {
-      var b = ev.target.closest ? ev.target.closest("[data-gap-only]") : null;
-      if (!b) return;
-      var k = b.getAttribute("data-gap-only");
-      GAP_ONLY = GAP_ONLY === k ? "" : k;
-      refilterView();
-    });
 
     // ---- the panel ----
     // the rows each choice is counted in: the site loaded, the Company chosen, the status button pressed
@@ -2985,7 +2991,7 @@
         // time, how far from the site it was taken, and whether the location
         // checked out. That detail is the answer to "why is this flagged",
         // which is the only reason anyone opens this page twice.
-        DATE_SHOWN = date; learnGaps(results[7], site); renderGaps();
+        DATE_SHOWN = date; SHOW_WORDS.nopunch = noPunchWord(); learnGaps(results[7], site); renderGaps();
         if (!shifts.length) {
           tbody.innerHTML = '<tr><td colspan="9" class="empty">No punches on ' + esc(friendlyDate(date)) + ".</td></tr>";
         } else {
