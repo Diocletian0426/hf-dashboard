@@ -95,7 +95,7 @@
     lv({ who: 0, type: "leave", start: workday(5), end: workday(7), reason: "balik kampung, family matter", asked: 3 }),
     lv({ who: 1, type: "mc", start: workday(-1), reason: "demam", proof: "demo/thor-mc.jpg", asked: 20 }),
     lv({ who: 2, type: "mc", start: workday(-2), end: workday(-1), reason: "sakit perut", asked: 40 }),
-    lv({ who: 3, type: "leave", start: workday(1), half: true, reason: "urusan bank, pagi sahaja", asked: 6 }),
+    lv({ who: 3, type: "leave", start: workday(1), reason: "urusan bank", asked: 6 }),
     // answered
     lv({ who: 4, type: "annual", start: workday(-6), end: workday(-4), status: "approved", reason: "wedding", asked: 240, answered: 200 }),
     lv({ who: 5, type: "unpaid", start: workday(8), end: workday(12), status: "approved", reason: "going back to Myanmar",
