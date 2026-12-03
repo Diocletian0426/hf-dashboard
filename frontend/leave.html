@@ -314,7 +314,6 @@
         }).join("") + "</select></label>" +
         '<label>From<input type="date" id="a-start" value="' + esc(p.start) + '"' + (p.bad === "dates" ? ' aria-invalid="true"' : "") + "></label>" +
         '<label>To<input type="date" id="a-end" value="' + esc(p.end) + '"' + (p.bad === "dates" ? ' aria-invalid="true"' : "") + "></label>" +
-        '<label class="check wide"><input type="checkbox" id="a-half"' + (p.half && one ? " checked" : "") + (one ? "" : " disabled") + "> Half Day</label>" +
         '<label class="wide">Reason<input type="text" id="a-reason" maxlength="500" autocomplete="off" value="' + esc(p.reason) + '"></label>' +
         (L.canApprove ? '<label class="check wide"><input type="checkbox" id="a-approve"' + (p.approve ? " checked" : "") + "> Approved</label>" : "") +
         (p.kind === "mc" && p.approve ? '<label class="check wide"><input type="checkbox" id="a-proof"' + (p.proofSeen ? " checked" : "") + "> Proof Seen</label>" : "") +
@@ -386,7 +385,7 @@
         if (p.kind === "mc" && p.approve && !p.proofSeen) { p.err = "An MC needs its proof — tick Proof Seen, or untick Approved."; renderPanel(); return; }
         call = function () {
           return Dash.addLeave({ staffId: w.staff_id, type: p.kind, start: p.start, end: p.end,
-                                 halfDay: p.half && p.start === p.end, reason: p.reason.trim(), approve: p.approve, proofSeen: p.proofSeen });
+                                 halfDay: false, reason: p.reason.trim(), approve: p.approve, proofSeen: p.proofSeen });
         };
       } else {
         if (!p.note.trim()) { p.bad = "note"; p.err = "Write why the leave is cancelled."; renderPanel("c-note"); return; }
