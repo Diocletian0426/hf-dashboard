@@ -1470,7 +1470,7 @@
       var code = g.employee_code || CODES[g.staff_id] || "—";
       var last = g.last_site_name ? "Last: " + (siteCode(g.last_site_id, g.last_site_name) || g.last_site_name) + (g.last_punch_date ? ", " + shortDay(g.last_punch_date) : "") : "—";
       var lastTitle = g.last_site_name ? "Last punched at " + g.last_site_name + (g.last_punch_date ? " on " + friendlyDate(g.last_punch_date) : "") + "." : "No punch at a site in the 30 days before.";
-      var word = GAP_WORDS[g.status] + (g.half_day && gapIsLeave(g) ? " (Half Day)" : "");
+      var word = GAP_WORDS[g.status];                 // leave is whole days (owner, 3 Dec 2026; DB 0144)
       return '<tr class="gap-row" data-gap="' + esc(g.status) + '" data-company="' + esc(g.company_code || "") +
              '" data-find="' + esc([g.full_name, code, companyName(g.company_code), g.last_site_name || "", GAP_WORDS[g.status]].join(" ").toLowerCase()) + '">' +
         '<td class="code-cell"><span class="caret" aria-hidden="true"></span><span class="emp-code">' + esc(code) + "</span></td>" +

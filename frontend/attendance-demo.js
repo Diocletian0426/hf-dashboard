@@ -397,7 +397,7 @@
     };
     return [row("Ant-Man (demo)", "DM-901", "HF-BP", noWord, SITES[0]), row("Wasp (demo)", "DM-902", "Hai Fu", noWord, SITES[1]),
             row("Groot (demo)", "DM-903", "HF-BP", noWord, null), row("Rocket (demo)", "DM-904", "Hai Fu", "on_leave", SITES[2], { leave_type: "annual" }),
-            row("Nebula (demo)", "DM-905", "HF-BP", "leave_pending", SITES[0], { leave_type: "leave", half_day: true })];
+            row("Nebula (demo)", "DM-905", "HF-BP", "leave_pending", SITES[0], { leave_type: "leave" })];
   };
 
   // a banner, so nobody mistakes this screen for the real one
