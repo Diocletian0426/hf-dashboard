@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus — Attendance</title>
-  <link rel="stylesheet" href="styles.css?v=20261124" />
+  <link rel="stylesheet" href="styles.css?v=20261201" />
 </head>
 <body class="att-readable">
 
@@ -160,6 +160,8 @@
         <a id="punch-toggle" href="#" class="btn att-btn">Show Every Punch</a>
       </span>
     </div>
+    <!-- WHO IS NOT HERE (owner, 3 Dec 2026; DB 0136 + 0143): under the punched rows, the
+         workers with no punch that day, in grey; their counts are two of the status buttons -->
     <div class="table-wrap" id="day-wrap">
       <table class="att-table">
         <thead>
@@ -169,6 +171,8 @@
           </tr>
         </thead>
         <tbody id="rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
+        <!-- the workers with no punch, in grey, UNDER the punched rows (owner, 3 Dec 2026: at the bottom by default) -->
+        <tbody id="gap-rows"></tbody>
       </table>
     </div>
 
@@ -282,7 +286,7 @@
        Delete this line + attendance-demo.js before the pilot starts. -->
   <script src="attendance-demo.js"></script>
   <script src="xlsx-lite.js"></script>
-  <script src="correct-form.js?v=20261028"></script>
+  <script src="correct-form.js?v=20261203"></script>
   <script src="shell.js"></script>
 
   <script>
@@ -965,6 +969,7 @@
         none.hidden = true;
       }
       if (tbodyId === "month-rows") updateMonthTotals();
+      else { var gp = paintGaps(); shown += gp.shown; total += gp.total; }   // the grey no-punch rows follow the same filters and count as workers
       var co = document.getElementById("f-company");
       document.getElementById("company-word").textContent = co.selectedIndex >= 0 ? co.options[co.selectedIndex].text : "All";
       paintShowing(shown, total, q, company);
@@ -1073,7 +1078,8 @@
        hide how much is there. In Month a row is a worker, so the counts are
        workers; the note under the buttons gives the days behind Unpriced. */
     var VIEW = "day", LOADED = false, SHOW = "", PENDING = null;
-    var SHOW_WORDS = { unpriced: "Unpriced", progress: "In Progress", unconfirmed: "Location Unconfirmed" };
+    var SHOW_WORDS = { unpriced: "Unpriced", progress: "In Progress", unconfirmed: "Location Unconfirmed",
+                       nopunch: "Not Punched", leave: "On Leave" };   // the last two: the grey no-punch rows (Day view)
     var WHY_KEY = { "Overlong": "overlong", "No Punch Out": "missed", "Still Open": "open" };
     // the statuses one row answers to: the buttons count these, the filter matches them
     function dayStatus(r) {
@@ -1250,7 +1256,7 @@
         if (month) { by.overlong += x.overlong; by.missed += x.missed; by.open += x.open; by.other += x.other; }
         else { var p = payOf(x); if (p.key === "unpriced") by[WHY_KEY[p.why] || "other"]++; }
       });
-      var why = whyWords(by);
+      var why = whyWords(by), gc = gapCounts();
       // a count of 0 stays visible and pressable, greyed
       function chip(key, word, count, hover, cls) {
         var on = SHOW === key;
@@ -1260,11 +1266,14 @@
       }
       el.innerHTML =
         '<span class="chips">' +
-          chip("", "All", items ? items.length : 0, "") +
+          chip("", "All", items ? items.length + gc.nopunch + gc.leave : 0, "") +
           chip("unpriced", "Unpriced", n.unpriced, month
             ? "Workers with a day that has no figure" + (why ? ": " + why : "")
             : (why || "No figure until it is settled"), " chip-amber") +
           chip("progress", "In Progress", n.progress, (month ? "Workers punched" : "Punched") + " in today, not out yet") +
+          // the workers with no punch that day (Day view; DB 0136 + 0143)
+          (month ? "" : chip("nopunch", noPunchWord(), gc.nopunch, "Expected that day, no punch on record", gc.nopunch ? " chip-amber" : "") +
+                        chip("leave", "On Leave", gc.leave, "On leave that day, approved or waiting for the office")) +
         '</span><span class="chip-div" aria-hidden="true"></span><span class="chips">' +
           chip("unconfirmed", "Location Unconfirmed", n.unconfirmed,
                (month ? "Workers with a day where a punch" : "A punch") + " was outside the site, had weak GPS or matched no site") +
@@ -1428,6 +1437,96 @@
              (!company || tr.getAttribute("data-company") === company) && (!item || mfMatch(item, f));
     }
     function refilterView() { applyFind(VIEW === "month" ? "month-rows" : "rows", VIEW === "month" ? 7 : 9); }
+
+    /* ---- WHO HAS NOT PUNCHED (owner, 3 Dec 2026; DB 0136 + 0143) ----------------
+       The Day view lists, under the punched rows and in grey, every worker who was
+       expected that day and has no punch: Not Punched (today), No Punch Yet
+       (yesterday and the day before: a punch made offline may still arrive),
+       Absent (older), On Leave, Leave Pending, Request Pending. Who is expected is
+       the database's rule (a punch-in in the 30 days before, Monday to Saturday,
+       no public holiday, not a vibro operator); nothing is worked out here.
+       THE SITE shown is where the worker LAST PUNCHED ("Last: HF-KDH-004, 2 Dec"),
+       never his assigned site (owner, same day). Before 0143 is live the read has
+       no row for today and no last site, and the page shows what it can.
+       Their counts sit with the other status buttons (Not Punched, On Leave): the
+       same buttons, the same way of pressing (owner, 3 Dec 2026: one kind of button). */
+    var GAPS = [];
+    var GAP_WORDS = { not_punched: "Not Punched", no_punch_yet: "No Punch Yet", absent: "Absent",
+                      on_leave: "On Leave", leave_pending: "Leave Pending", request_pending: "Request Pending" };
+    var GAP_ORDER = ["not_punched", "no_punch_yet", "absent", "request_pending", "leave_pending", "on_leave"];
+    function gapIsLeave(g) { return g.status === "on_leave" || g.status === "leave_pending"; }
+    function shortDay(iso) {
+      var d = new Date(String(iso).slice(0, 10) + "T00:00:00Z");
+      return isNaN(d) ? "" : d.getUTCDate() + " " + MONTH_NAMES[d.getUTCMonth()].slice(0, 3);
+    }
+    // the rows to list: no punch that day, test workers out, and the Site picker by where he last punched
+    function learnGaps(rows, site) {
+      GAPS = (rows || []).filter(function (g) {
+        if (g.has_punch || !GAP_WORDS[g.status]) return false;
+        if (!SHOW_TEST && (TEST_STAFF[g.staff_id] || /^TEST-/i.test(g.employee_code || ""))) return false;
+        return !site || g.last_site_id === site;
+      }).sort(function (a, b) {
+        return (GAP_ORDER.indexOf(a.status) - GAP_ORDER.indexOf(b.status)) || cmpText(a.full_name, b.full_name);
+      });
+      GAPS.forEach(function (g) { if (g.staff_id && g.company_code && !COMPANY[g.staff_id]) COMPANY[g.staff_id] = g.company_code; });
+    }
+    function gapRowHtml(g) {
+      var code = g.employee_code || CODES[g.staff_id] || "—";
+      var last = g.last_site_name ? "Last: " + (siteCode(g.last_site_id, g.last_site_name) || g.last_site_name) + (g.last_punch_date ? ", " + shortDay(g.last_punch_date) : "") : "—";
+      var lastTitle = g.last_site_name ? "Last punched at " + g.last_site_name + (g.last_punch_date ? " on " + friendlyDate(g.last_punch_date) : "") + "." : "No punch at a site in the 30 days before.";
+      var word = GAP_WORDS[g.status];                 // leave is whole days (owner, 3 Dec 2026; DB 0144)
+      return '<tr class="gap-row" data-gap="' + esc(g.status) + '" data-company="' + esc(g.company_code || "") +
+             '" data-find="' + esc([g.full_name, code, companyName(g.company_code), g.last_site_name || "", GAP_WORDS[g.status]].join(" ").toLowerCase()) + '">' +
+        '<td class="code-cell"><span class="caret" aria-hidden="true"></span><span class="emp-code">' + esc(code) + "</span></td>" +
+        '<td><span class="who-line"><strong title="' + esc(g.full_name) + '">' + esc(g.full_name) + "</strong>" + codeTag(g.staff_id) + "</span></td>" +
+        '<td class="site-cell gap-last" title="' + esc(lastTitle) + '">' + esc(last) + "</td>" +
+        '<td colspan="6"><span class="gap-word gap-' + esc(g.status) + '">' + esc(word) + "</span></td>" +
+      "</tr>";
+    }
+    function renderGaps() {
+      var body = document.getElementById("gap-rows");
+      if (body) body.innerHTML = GAPS.map(gapRowHtml).join("");
+    }
+    // The grey rows follow the Find box and the Company like every other row, and the two
+    // status buttons they own: "Not Punched" (No Punch on an earlier date) and "On Leave".
+    // Pressed, a button shows only its rows; with nobody to show, one line says None.
+    // Returns how many grey rows are shown and how many there are, for the Showing line.
+    var DATE_SHOWN = "", KL_TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
+    function gapGroup(status) { return (status === "on_leave" || status === "leave_pending") ? "leave" : "nopunch"; }
+    function noPunchWord() { return DATE_SHOWN === KL_TODAY ? "Not Punched" : "No Punch"; }
+    // the counts on the two buttons: the Company chosen, as the other buttons count (not the Find box)
+    function gapCounts() {
+      var company = document.getElementById("f-company").value, n = { nopunch: 0, leave: 0 };
+      if (VIEW !== "month") GAPS.forEach(function (g) { if (!company || g.company_code === company) n[gapGroup(g.status)]++; });
+      return n;
+    }
+    function paintGaps() {
+      var body = document.getElementById("gap-rows"), out = { shown: 0, total: 0 };
+      if (!body) return out;
+      var q = document.getElementById("f-find").value.trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
+      var company = document.getElementById("f-company").value;
+      var mine = SHOW === "nopunch" || SHOW === "leave";
+      var none = body.querySelector("tr.gap-none"); if (none) body.removeChild(none);
+      Array.prototype.forEach.call(body.children, function (tr) {
+        var hit = words.every(function (w) { return (tr.getAttribute("data-find") || "").indexOf(w) !== -1; }) &&
+                  (!company || tr.getAttribute("data-company") === company) &&
+                  (!SHOW || SHOW === gapGroup(tr.getAttribute("data-gap"))) && !mfCount(MF);     // More Filters ask about hours: punched days only
+        tr.hidden = !hit; out.total++; if (hit) out.shown++;
+      });
+      if (mine) {
+        // the punched rows' own "no worker here" line would say it twice
+        var nm = document.querySelector("#rows tr.no-match"); if (nm) nm.hidden = true;
+        var empty = document.querySelector("#rows td.empty"); if (empty && !document.querySelector("#rows tr.shift-row")) empty.parentNode.hidden = true;
+        if (!out.shown) {
+          none = document.createElement("tr"); none.className = "gap-none";
+          none.innerHTML = '<td colspan="9" class="empty">None</td>';
+          body.appendChild(none);
+        }
+      } else {
+        var e2 = document.querySelector("#rows td.empty"); if (e2 && !document.querySelector("#rows tr.shift-row")) e2.parentNode.hidden = out.shown > 0;
+      }
+      return out;
+    }
 
     // ---- the panel ----
     // the rows each choice is counted in: the site loaded, the Company chosen, the status button pressed
@@ -2082,7 +2181,10 @@
           '<span></span><span class="gh">Original</span><span class="gh">Corrected</span>' +
           '<span class="gk">In</span><div data-cell="in"' + (inChanged ? ' class="changed"' : "") + ">" + origCell(tapIn, pin) + "</div><div data-cell=\"in-new\"" + (inChanged ? ' class="changed"' : "") + ">" + corrIn + "</div>" +
           '<span class="gk">Out</span><div data-cell="out"' + (outChanged ? ' class="changed"' : "") + ">" + origCell(tapOut, pout) + "</div><div data-cell=\"out-new\"" + (outChanged ? ' class="changed"' : "") + ">" + corrOut + "</div>" +
-          (editable ? '<label class="corr-next"><input type="checkbox" data-cf="next"' + (f.next ? " checked" : "") + dis + "> Punch Out Was The Next Day (" + esc(friendlyDate(shiftDay(s.workDate, 1))) + ")</label>" : "") +
+          // 3 Dec 2026: the finish date is chosen from two dates, each with the day it would make (was a tick box)
+          (editable ? '<div class="corr-next">' + CorrectForm.dateChoiceHtml(s, f, dis) + "</div>" : "") +
+          // 1 Dec 2026: where the ruling ends and how long it makes the day, always on screen
+          (editable ? '<div class="corr-result">' + (CorrectForm.resultHtml ? CorrectForm.resultHtml(s, f) : "") + "</div>" : "") +
         "</div>" + locLine;
 
       // Hours: the figure now, and the figure the ruling would give (from the database).
@@ -2215,7 +2317,7 @@
         return;
       }
       // read the pair with a stand-in reason: a missing reason stops a save, not the figure
-      var got = CorrectForm.read(CORR.spec, Object.assign({}, CORR.form, { why: CORR.form.why || "preview" }));
+      var got = CorrectForm.read(CORR.spec, Object.assign({}, CORR.form, { why: CORR.form.why || "preview", longOk: true }));
       var st = CorrectForm.standing(CORR.spec);
       // nothing moved: the figure is the one under Current
       if (!corrEdited("tIn") && !corrEdited("tOut")) { CORR.preview = null; CORR.previewKey = ""; corrPaintPreview(); return; }
@@ -2504,8 +2606,10 @@
         }
         var k = ev.target.getAttribute && ev.target.getAttribute("data-cf");
         if (!k || !CORR.open) return;
-        if (k === "next") CORR.form.next = ev.target.checked; else CORR.form[k] = ev.target.value;
+        if (k === "next") CORR.form.next = CorrectForm.nextFromInput(ev.target); else CORR.form[k] = ev.target.value;
         if (ev.target.getAttribute("aria-invalid")) ev.target.removeAttribute("aria-invalid");
+        // 1 Dec 2026: a new Punch Out time unticks a next-day box the office did not tick; the result line follows
+        if (CORR.mode === "correct" && CorrectForm.touch) { CorrectForm.touch(CORR.spec, CORR.form, k); CorrectForm.paint(el, CORR.spec, CORR.form); }
         corrTouch();
         clearTimeout(timer); timer = setTimeout(corrPreview, 350);
       }
@@ -2840,6 +2944,12 @@
           // A refusal or a failure leaves the page exactly as it was without them.
           (view !== "month" && Dash.can("selfie.view") && Dash.getPunchPhotos)
             ? Dash.getPunchPhotos(date).catch(function () { return null; })
+            : Promise.resolve(null),
+          // 0136 + 0143: who has no punch that day (Day view). All sites are asked for: the
+          // Site picker narrows by where the worker LAST PUNCHED, not by his assigned site.
+          // A refusal or a database without the read leaves the page as it was.
+          (view !== "month" && Dash.getAttendanceGaps)
+            ? Dash.getAttendanceGaps(date, date, null).catch(function () { return null; })
             : Promise.resolve(null)
         ]);
         RULES = results[5] || [];
@@ -2882,6 +2992,7 @@
         // time, how far from the site it was taken, and whether the location
         // checked out. That detail is the answer to "why is this flagged",
         // which is the only reason anyone opens this page twice.
+        DATE_SHOWN = date; SHOW_WORDS.nopunch = noPunchWord(); learnGaps(results[7], site); renderGaps();
         if (!shifts.length) {
           tbody.innerHTML = '<tr><td colspan="9" class="empty">No punches on ' + esc(friendlyDate(date)) + ".</td></tr>";
         } else {

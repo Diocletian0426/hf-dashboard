@@ -386,6 +386,19 @@
     Dash[f] = async function () { return DEMO_REFUSED; };
   });
   Dash.priceShift = async function () { return null; };
+  // who has no punch that day (DB 0136 + 0143): three invented workers, so the grey rows and the count line can be seen
+  Dash.getAttendanceGaps = async function (from) {
+    var today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
+    var d = String(from).slice(0, 10), noWord = d === today ? "not_punched" : "absent";
+    var row = function (name, code, co, status, site, extra) {
+      return Object.assign({ staff_id: "demo-gap-" + code, full_name: name, employee_code: code, company_code: co, project_id: null, project_name: null,
+        work_date: d, status: status, leave_type: null, half_day: false, leave_request_id: null, has_punch: false,
+        last_site_id: site ? site.id : null, last_site_name: site ? site.name : null, last_punch_date: site ? "2026-10-13" : null }, extra || {});
+    };
+    return [row("Ant-Man (demo)", "DM-901", "HF-BP", noWord, SITES[0]), row("Wasp (demo)", "DM-902", "Hai Fu", noWord, SITES[1]),
+            row("Groot (demo)", "DM-903", "HF-BP", noWord, null), row("Rocket (demo)", "DM-904", "Hai Fu", "on_leave", SITES[2], { leave_type: "annual" }),
+            row("Nebula (demo)", "DM-905", "HF-BP", "leave_pending", SITES[0], { leave_type: "leave" })];
+  };
 
   // a banner, so nobody mistakes this screen for the real one
   window.addEventListener("DOMContentLoaded", function () {
