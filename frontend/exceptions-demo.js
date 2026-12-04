@@ -30,7 +30,7 @@
   var params = new URLSearchParams(location.search);
   if (params.get("demo") !== "1") return;                        // self-gate
 
-  var PERMS = ["attendance.view", "attendance.edit"];
+  var PERMS = ["attendance.view", "attendance.edit", "leave.view"];   // leave.view: so the demo shows every tab the office sees
 
   var SITES = [
     { id: "demo-site-1", code: "HF-SGR-004",  name: "UMECH - RAWANG (DEMO)" },

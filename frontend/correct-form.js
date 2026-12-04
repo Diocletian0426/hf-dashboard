@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 // correct-form.js — Correct Times: the office's correction form, shared.
 //
-// One ruling, two times, a reason the worker reads. The Attendance Issues page uses
+// One ruling, two times, a reason the worker reads. The Exceptions page uses
 // it inside a row's panel (15 Oct review: no more hopping to the Attendance
 // page to rule a time). The Attendance page's Correct Hours form is the same
 // shape and switches to this file in its next change, so the rule lives in

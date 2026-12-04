@@ -190,7 +190,7 @@
       <span><span class="pay pay-removed">Removed</span> The office removed the day's shifts; it pays nothing, the punches stay</span>
       <span><span class="t t-set">06:00 pm<sup class="t-set-print">*</sup></span> In blue: a time the office set; the worker tapped a different one</span>
       <span><span class="short-day">6h 45m</span> Working hours under a full day</span>
-      <span><span class="pay pay-no">Unpriced</span> <span class="facts facts-why">Long Shift</span> Over the long-shift line; no figure until confirmed or corrected on the Attendance Issues page</span>
+      <span><span class="pay pay-no">Unpriced</span> <span class="facts facts-why">Long Shift</span> Over the long-shift line; no figure until confirmed or corrected on the Exceptions page</span>
       <span><span class="pay pay-no">Unpriced</span> <span class="facts facts-why">Missing Punch-Out</span> Left without a punch-out; no figure until HR rules the finish</span>
       <span><span class="pay pay-no">Unpriced</span> <span class="facts facts-why">Still Open</span> An earlier day's shift with no punch-out yet</span>
       <span><span class="loc loc-ok">Confirmed</span> Every punch that day matched the site</span>
@@ -761,7 +761,7 @@
     // changed inside the month), per company only when the companies differ
     function ruleNote(companyCode, monthIso, excel) {
       var head = "Over Time Hours = every hour at 1.5× (for Hai Fu the whole of a rest day or public holiday). ";
-      var tail = excel ? "Unpriced days are NOT in these totals — settle them on the Attendance Issues page, then download again."
+      var tail = excel ? "Unpriced days are NOT in these totals — settle them on the Exceptions page, then download again."
                        : "Unpriced days are not in these totals.";
       var ym = String(monthIso || "").slice(0, 7);
       if (!ym || !RULES.length) return head + "Each day follows the rule in force on that day. " + tail;
@@ -843,7 +843,7 @@
     var PAY_HOVER = {
       priced:   "The database priced this day from the times shown.",
       progress: "Punched in today, no punch-out yet.",
-      unpriced: "No figure for this day until it is settled on the Attendance Issues page or ruled here.",
+      unpriced: "No figure for this day until it is settled on the Exceptions page or ruled here.",
       removed:  "The office removed this day's shifts. It pays nothing; the punches stay on record."
     };
     // the office looked at an early start and kept it counted from the day's start (0124)
@@ -1957,8 +1957,8 @@
     function unpricedNote(s) {
       var p = payOf(s);
       if (p.key !== "unpriced") return "";
-      var how = p.why === "Long Shift" ? "confirm it or correct the times on the Attendance Issues page"
-              : p.why === "Missing Punch-Out" ? "rule the finish time on the Attendance Issues page, or here"
+      var how = p.why === "Long Shift" ? "confirm it or correct the times on the Exceptions page"
+              : p.why === "Missing Punch-Out" ? "rule the finish time on the Exceptions page, or here"
               : "no punch-out yet";
       return '<p class="detail-note unpriced-note"><strong>' + esc(p.word) + "</strong> — " + esc(how) +
              (Dash.can("attendance.edit") && p.why !== "Still Open" ? ' · <a class="fix-link" href="' + demoHref("exceptions.html") + '">Exceptions \u2197</a>' : "") + "</p>";
@@ -1968,7 +1968,7 @@
     function twoShiftNote(s) {
       return (countingShifts(s) > 1 && Dash.can("attendance.edit"))
         ? '<p class="detail-note"><strong>' + countingShifts(s) + " shifts this day</strong> — settle them one by one on the " +
-          '<a class="fix-link" href="' + demoHref("exceptions.html") + '">Attendance Issues page \u2197</a>.</p>' : "";
+          '<a class="fix-link" href="' + demoHref("exceptions.html") + '">Exceptions page \u2197</a>.</p>' : "";
     }
     // one day row of the day table (the detail row under it is added by the caller)
     function dayRowHtml(s, i) {
@@ -2676,7 +2676,7 @@
         items.push('<span class="rm-item is-off" role="menuitem" aria-disabled="true">Edit Hours<small>Once the shift ends</small></span>');
       else if (!r.all_removed) {
         items.push('<button type="button" class="rm-item" role="menuitem" data-menu="edit">' + (r.has_correction ? "Change Correction" : "Edit Hours") + "</button>");
-        // the Attendance Issues page's rulings, here too (0124): a shift over 20 h (0130) accepted as
+        // the Exceptions page's rulings, here too (0124): a shift over 20 h (0130) accepted as
         // punched, an early start credited from the punch-in or kept from 8 AM, and
         // either taken back. A correction settles an Long Shift shift by itself.
         if (r.long_shift && !r.long_accepted) items.push('<button type="button" class="rm-item" role="menuitem" data-menu="accept-long">Confirm Attendance</button>');

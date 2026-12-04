@@ -1042,7 +1042,7 @@
   // a complete pair. The reason is required and the worker reads it in their
   // own app history, so it is written for them, not for us.
   // shiftNo (optional): rule ONE shift of a day that holds several (the
-  // Attendance Issues page always names it). Left out, the database rules the
+  // Exceptions page always names it). Left out, the database rules the
   // day's only shift and refuses a day with more than one.
   function setDayCorrection(staffId, workDate, inAtISO, outAtISO, reason, shiftNo) {
     var args = {

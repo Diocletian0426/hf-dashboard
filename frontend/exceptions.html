@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nexus — Attendance Issues</title>
+  <title>Nexus — Exceptions</title>
   <link rel="stylesheet" href="styles.css" />
   <!-- Page-only bits, tokens only. Kept here rather than in styles.css so this
        page ships as one new file (the Requests page did the same). -->
@@ -154,7 +154,7 @@
          edited here: an acceptance is a mark beside them (undone with Undo),
          a ruling is a row in the corrections layer the worker can read. -->
     <div class="page-eyebrow">Attendance</div>
-    <h1 id="ex-title">Attendance Issues</h1>
+    <h1 id="ex-title">Exceptions</h1>
     <p class="page-caption" id="ex-sub">Shifts the office must settle before payroll. Times are Malaysia time.</p>
 
     <div id="error"></div>
@@ -246,7 +246,7 @@
       { key: "missed",      label: "Missing Punch-Out", icon: "alert", tone: "bad"  },
       { key: "overlong",    label: "Long Shift",          icon: "clock", tone: "bad"  },
       // Early Start is no longer an item (owner, 3 Dec 2026; DB 0145): every day counts from the normal start
-      { key: "long_open",   label: "Shift Still Open",        icon: "clock", tone: "grey" }
+      { key: "long_open",   label: "Still Running",           icon: "clock", tone: "grey" }
     ];
     var KIND_ORDER = {};
     KINDS.forEach(function (k, i) { KIND_ORDER[k.key] = i; });
@@ -260,9 +260,10 @@
     var WHY_CLASS = { missed: "ex-kind-missed", open: "ex-kind-long_open", overlong: "ex-kind-overlong",
                       unpriced: "chip-warn", pending_request: "ex-kind-declared" };
     var UNKNOWN = "—";                    // no site named by the punch (owner, 3 Dec 2026: a plain dash)
-    // THE THREE LISTS (owner, 3 Dec 2026): Pending = the office must answer (pay waits on it);
-    // Review = worth a look, nothing to answer (a shift still running); Completed = what was decided.
-    var LIST_KINDS = { pending: ["missed", "overlong"], review: ["long_open"] };
+    // TWO LISTS ON THIS PAGE (owner, 4 Dec 2026): the waiting list, and Completed (?list=completed).
+    // The waiting list holds what the office must answer (a finish to set, a long shift to confirm)
+    // and, as a quiet group that needs no answer and is not counted, the shifts still running.
+    var LIST_KINDS = { pending: ["missed", "overlong", "long_open"] };
     function inList(r) { return (LIST_KINDS[X.list] || []).indexOf(r.kind) !== -1; }
     var COLS = 8;
     // one tap is a reason (15 Oct review): what the office checked before accepting
@@ -271,7 +272,7 @@
     var X = {
       rows: [], unpriced: null, projects: [],
       canEdit: false, loading: true, loadErr: "", payErr: "",
-      list: "pending",        // pending | review | completed (the address: ?list=)
+      list: "pending",        // pending | completed (the address: ?list=completed)
       kind: "", project: "", company: "", q: "",
       all: true, from: "", to: "",   // All Unresolved (the database's floor to today) or a chosen range
       open: null,             // the key of the row whose panel is open (one at a time)
@@ -795,8 +796,7 @@
       }
       count.textContent = X.q.trim() ? rows.length + " shown" : "";
       foot.textContent = X.rows.length
-        ? (X.list === "review" ? "A shift still running needs no answer. It leaves this list when the worker punches out."
-                               : "Click a row for the punches, the crew and the answers. A settled shift moves to Completed.")
+        ? "Click a row for the punches, the crew and the answers. A settled shift moves to Completed. A shift still running needs no answer."
         : "";
 
       if (X.loadErr) { tbody.innerHTML = UI.emptyRow(COLS, "Nothing to show."); return; }
@@ -804,7 +804,7 @@
         var msg;
         if (X.q.trim()) msg = "No shift from a worker matching “" + X.q.trim() + "”.";
         else if (X.kind) msg = "No " + KIND_LABEL[X.kind] + " shifts" + rangeWords() + ".";
-        else msg = (X.list === "review" ? "Nothing to review" : "Nothing waiting") + rangeWords() + ".";
+        else msg = "Nothing waiting" + rangeWords() + ".";
         tbody.innerHTML = UI.emptyRow(COLS, msg);
         return;
       }
@@ -1191,13 +1191,8 @@
 
         // deep links: exceptions.html?kind=missed&project=<uuid>&from=…&to=…
         var p = new URLSearchParams(location.search);
-        X.list = p.get("list") === "review" || p.get("list") === "completed" ? p.get("list") : "pending";
+        X.list = p.get("list") === "completed" ? "completed" : "pending";
         if (X.list === "completed") { initCompleted(today); return; }
-        if (X.list === "review") {
-          document.getElementById("ex-title").textContent = "Review";
-          document.getElementById("ex-sub").textContent = "Shifts still running for 20 hours or more. Nothing to answer; they move by themselves. Times are Malaysia time.";
-          document.getElementById("ex-pay").hidden = true;
-        }
         if (p.get("kind") && KIND_LABEL[p.get("kind")] && (LIST_KINDS[X.list] || []).indexOf(p.get("kind")) !== -1) X.kind = p.get("kind");
         if (p.get("project")) X.project = p.get("project");
         if (p.get("company") === "HF-BP" || p.get("company") === "Hai Fu") X.company = p.get("company");
