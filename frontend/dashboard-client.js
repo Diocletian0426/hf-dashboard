@@ -1166,6 +1166,17 @@
     }
   }
 
+  // The Completed list (DB 0146): the office's attendance decisions decided in from..to,
+  // newest first, with the hours on site before and after. NULL before 0146 is live.
+  async function getAttendanceDecisions(from, to) {
+    try {
+      return await q(sb.rpc("get_attendance_decisions", { p_from: from, p_to: to }));
+    } catch (e) {
+      if (isMissingFunction(e)) return null;
+      throw e;
+    }
+  }
+
   // The payroll-close list: every worker day in from..to that would reach
   // payroll with no figure (why = missed / open / overlong / unpriced) or with a
   // request still waiting (pending_request). NULL before 0124, as above.
@@ -2106,6 +2117,7 @@
     reviewAttendanceRequest: reviewAttendanceRequest,
     revokeAttendanceRequest: revokeAttendanceRequest,
     getPunchExceptions: getPunchExceptions,
+    getAttendanceDecisions: getAttendanceDecisions,
     getUnpricedDays: getUnpricedDays,
     getWorkRules: getWorkRules, ruleFor: ruleFor, clockWord: clockWord,   // 0131
     priceShift: priceShift,

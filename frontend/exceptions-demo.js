@@ -11,8 +11,8 @@
 // list. Dates are pinned to today so the rows are on screen whenever the page
 // is opened.
 //
-// IT WRITES NOTHING. Accept As Punched, Credit From Punch-In, Keep From 8 AM,
-// Rule The Times, Approve, Reject and Undo change the in-memory list for this
+// IT WRITES NOTHING. Confirm Attendance, Credit From Punch-In, Keep From 8 AM,
+// Correct Times, Approve, Reject and Undo change the in-memory list for this
 // page load only — no database call is made while this is on.
 //
 // Names are the Avengers test crew (the convention attendance-demo.js and the
@@ -30,7 +30,7 @@
   var params = new URLSearchParams(location.search);
   if (params.get("demo") !== "1") return;                        // self-gate
 
-  var PERMS = ["attendance.view", "attendance.edit"];
+  var PERMS = ["attendance.view", "attendance.edit", "leave.view"];   // leave.view: so the demo shows every tab the office sees
 
   var SITES = [
     { id: "demo-site-1", code: "HF-SGR-004",  name: "UMECH - RAWANG (DEMO)" },
@@ -92,7 +92,7 @@
 
   var DAYS = [
     // 3 days ago at UMECH: a concreting night — the whole crew ended together
-    // (Iron-Man's and Black Widow's shifts are both over 16 h: two Overlong rows,
+    // (Iron-Man's and Black Widow's shifts are both over 16 h: two Long Shift rows,
     // Compare With Crew shows them side by side; Iron-Man punched out off site)
     wd({ who: "ironman", site: 0, date: day(3), inL: "07:50", outL: "05:10", outNext: true, kind: "overlong", offSite: true,
          note: "concreting whole night, finish 5am" }),
@@ -108,7 +108,7 @@
     wd({ who: "hawkeye", site: 1, date: day(5), inL: "07:58", outL: "17:32" }),
     wd({ who: "falcon",  site: 1, date: day(5), inL: "08:03", outL: "17:28" }),
     // yesterday at MCS SIK: Thor chose Start New Shift this morning, so yesterday
-    // is marked Punch Out Missing; the crew left at 18:05
+    // is marked Missing Punch-Out; the crew left at 18:05
     wd({ who: "thor",    site: 1, date: day(1), inL: "07:55", outL: null, kind: "missed", missed: true }),
     wd({ who: "hawkeye", site: 1, date: day(1), inL: "07:58", outL: "18:05" }),
     wd({ who: "falcon",  site: 1, date: day(1), inL: "08:01", outL: "18:04" }),
@@ -132,7 +132,7 @@
 
   var ACCEPTED = {};                                   // key -> true after Accept / Credit
   var KEPT = {};                                       // key -> true after Keep From 8 AM
-  var RULED = {};                                      // key -> { inISO, outISO, why } after Rule The Times / Approve
+  var RULED = {};                                      // key -> { inISO, outISO, why } after Correct Times / Approve
   var REQUESTS = { "demo-req-1": "pending" };
 
   function key(d) { return d.staff_id + "|" + d.work_date + "|1"; }
@@ -221,6 +221,21 @@
 
   // ---- the queue's reads ---------------------------------------------------
   Dash.getPunchExceptions = async function (from, to) { await wait(150); return copy(exceptionsFor(from, to)); };
+  // the Completed list (DB 0146): invented decisions, one of them a long day
+  Dash.getAttendanceDecisions = async function () {
+    await wait(120);
+    var now = Date.now(), at = function (h) { return new Date(now - h * 3600000).toISOString(); }, day = function (n) { return new Date(now - n * 86400000).toISOString().slice(0, 10); };
+    var row = function (h, by, action, name, code, d, summary, reason, b, a) {
+      return { decided_at: at(h), decided_by: by, action: action, staff_id: "demo-" + name, employee_code: code, full_name: name + " (demo)", company_code: "HF-BP",
+               work_date: day(d), shift_no: 1, summary: summary, reason: reason, before_hours: b, after_hours: a, long_day: a !== null && a > 16 };
+    };
+    return [row(2, "office_a", "shift_accepted", "Iron-Man", "DM-001", 2, "Accepted as punched", "Crew Finished Together", 21.33, 21.33),
+            row(3, "office_a", "set_day_correction", "Thor", "DM-002", 1, "Set hours", "Forgot To Punch Out", null, 10.08),
+            row(26, "office_b", "set_day_correction", "Hulk", "DM-003", 9, "Set hours", "Forgot To Punch Out", 25, 37),
+            row(30, "office_b", "review_attendance_request", "Hawkeye", "DM-004", 3, "Approved Hawkeye's change times request", "matches the crew", 8.5, 9.5),
+            row(50, "office_a", "review_attendance_request", "Vision", "DM-005", 4, "Rejected Vision's missed shift request", "no site record", null, null),
+            row(52, "office_a", "shift_removed", "Falcon", "DM-006", 5, "Removed from the day's pay", "Double Tap", 0.02, 0)];
+  };
   Dash.getUnpricedDays   = async function (from, to) { await wait(150); return copy(unpricedFor(from, to)); };
   Dash.getShifts = async function (date, projectId) {
     await wait(200);
@@ -276,7 +291,7 @@
              message: decision === "rejected" ? "Request rejected."
                     : "Approved — the declared finish time now stands for " + (d ? d.full_name : "the worker") + "’s shift." };
   };
-  // Rule The Times (set_day_correction): the ruling lives beside the taps, in memory only
+  // Correct Times (set_day_correction): the ruling lives beside the taps, in memory only
   Dash.setDayCorrection = async function (staffId, workDate, inISO, outISO, why, shiftNo) {
     await wait(350);
     var d = DAYS.filter(function (x) { return x.staff_id === staffId && x.work_date === workDate; })[0];

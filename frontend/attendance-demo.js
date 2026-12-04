@@ -144,7 +144,7 @@
     if (dom === 19 && w.name.indexOf("Thor") === 0) {
       row.last_out_at = stamp(iso, 24 + 9.4);
       row.hours_on_site = Math.round((24 + 9.4 - inAt) * 100) / 100;
-      row.long_shift = true;                                  // 0124/0126: over 16 h, waits for Accept As Punched
+      row.long_shift = true;                                  // 0124/0126: over 16 h, waits for Confirm Attendance
       row.overlong_shift = false;                             // 0126 retired the old 22 h flag (always false now)
       row.working_minutes = null; row.ot_minutes = null;      // over the limit = unpriced
     }
@@ -331,7 +331,7 @@
     ].filter(function (u) { return (!from || u.work_date >= from) && (!to || u.work_date <= to); });
   };
   // 0124 (Koon Sheng's review, 15 Oct): the never-punched-out line counts the
-  // queue — one Punch Out Missing shift of Thor's, two days back
+  // queue — one Missing Punch-Out shift of Thor's, two days back
   Dash.getPunchExceptions = async function () {
     var d = new Date(Dash.todayKL() + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 2);
     var day = d.toISOString().slice(0, 10);
