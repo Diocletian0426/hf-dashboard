@@ -1042,7 +1042,7 @@
   // a complete pair. The reason is required and the worker reads it in their
   // own app history, so it is written for them, not for us.
   // shiftNo (optional): rule ONE shift of a day that holds several (the
-  // Exceptions page always names it). Left out, the database rules the
+  // Attendance Issues page always names it). Left out, the database rules the
   // day's only shift and refuses a day with more than one.
   function setDayCorrection(staffId, workDate, inAtISO, outAtISO, reason, shiftNo) {
     var args = {
@@ -1160,6 +1160,17 @@
   async function getPunchExceptions(from, to) {
     try {
       return await q(sb.rpc("get_punch_exceptions", { p_from: from || null, p_to: to || null }));
+    } catch (e) {
+      if (isMissingFunction(e)) return null;
+      throw e;
+    }
+  }
+
+  // The Completed list (DB 0146): the office's attendance decisions decided in from..to,
+  // newest first, with the hours on site before and after. NULL before 0146 is live.
+  async function getAttendanceDecisions(from, to) {
+    try {
+      return await q(sb.rpc("get_attendance_decisions", { p_from: from, p_to: to }));
     } catch (e) {
       if (isMissingFunction(e)) return null;
       throw e;
@@ -2106,6 +2117,7 @@
     reviewAttendanceRequest: reviewAttendanceRequest,
     revokeAttendanceRequest: revokeAttendanceRequest,
     getPunchExceptions: getPunchExceptions,
+    getAttendanceDecisions: getAttendanceDecisions,
     getUnpricedDays: getUnpricedDays,
     getWorkRules: getWorkRules, ruleFor: ruleFor, clockWord: clockWord,   // 0131
     priceShift: priceShift,

@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
-// correct-form.js — Rule The Times: the office's correction form, shared.
+// correct-form.js — Correct Times: the office's correction form, shared.
 //
-// One ruling, two times, a reason the worker reads. The Exceptions page uses
+// One ruling, two times, a reason the worker reads. The Attendance Issues page uses
 // it inside a row's panel (15 Oct review: no more hopping to the Attendance
 // page to rule a time). The Attendance page's Correct Hours form is the same
 // shape and switches to this file in its next change, so the rule lives in
@@ -258,7 +258,7 @@
       '<div class="cf-err" role="alert">' + esc(ui.err || "") + "</div>" +
       '<div class="cf-actions">' +
         '<button type="button" class="btn btn-primary" data-cf-save' + dis + ">" +
-          (ui.busy ? "Saving…" : esc(ui.saveLabel || "Save Ruling")) + "</button>" +
+          (ui.busy ? "Saving…" : esc(ui.saveLabel || "Save Correction")) + "</button>" +
         '<button type="button" class="btn" data-cf-cancel' + dis + ">Cancel</button>" +
         '<span class="muted">The worker will see this reason. Malaysia time.</span>' +
       "</div>" +

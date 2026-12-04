@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nexus — Punch Exceptions</title>
+  <title>Nexus — Attendance Issues</title>
   <link rel="stylesheet" href="styles.css" />
   <!-- Page-only bits, tokens only. Kept here rather than in styles.css so this
        page ships as one new file (the Requests page did the same). -->
@@ -69,7 +69,7 @@
     .ex-reasons button, .cf-reasons button { font-family: var(--font); font-size: 12.5px; padding: 6px 12px; border-radius: var(--r-pill);
                          border: 1px solid var(--line-strong); background: #fff; color: var(--ink); cursor: pointer; }
     .ex-reasons button:hover, .cf-reasons button:hover { background: var(--surface-2); }
-    /* Rule The Times (correct-form.js) */
+    /* Correct Times (correct-form.js) */
     .cf { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
     .cf-times { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
     .cf-times label, .cf-why { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
@@ -136,7 +136,7 @@
              problem). Clicking it opens a panel under it: the story on the
              left (what is wrong, the worker's reason, the punches as tapped
              and as ruled, the worker's request if one waits, Compare With
-             Crew), the answer on the right — Accept As Punched / Credit From
+             Crew), the answer on the right — Confirm Attendance / Credit From
              Punch-In / Keep From Day Start with a reason, and RULE THE TIMES in
              place (correct-form.js → set_day_correction, per shift), so no
              trip to the Attendance page is needed. A worker's Change Times
@@ -154,7 +154,7 @@
          edited here: an acceptance is a mark beside them (undone with Undo),
          a ruling is a row in the corrections layer the worker can read. -->
     <div class="page-eyebrow">Attendance</div>
-    <h1>Punch Exceptions</h1>
+    <h1 id="ex-title">Attendance Issues</h1>
     <p class="page-caption" id="ex-sub">Shifts the office must settle before payroll. Times are Malaysia time.</p>
 
     <div id="error"></div>
@@ -195,6 +195,23 @@
     </div>
     <p class="muted ex-foot" id="ex-foot"></p>
 
+    <!-- COMPLETED (owner, 3 Dec 2026; DB 0146): what the office decided, by the day it was decided,
+         with the hours on site before and after. A day over 16 hours is marked. -->
+    <section id="done-wrap" hidden>
+      <div class="mp-controls" id="done-controls">
+        <span>Decided From <input type="date" id="d-from" aria-label="Decided from"> to <input type="date" id="d-to" aria-label="Decided to"></span>
+        <button type="button" class="btn" id="d-long" aria-pressed="false">Long Days Only</button>
+        <span class="tool-search"><input type="search" id="d-text" placeholder="Search worker name or code…" aria-label="Search by worker name or code" />
+          <span class="muted" id="d-count"></span></span>
+      </div>
+      <div class="table-wrap table-stack tbl-done">
+        <table>
+          <thead><tr><th>Decided</th><th>By</th><th>Worker</th><th>Day</th><th>Decision</th><th>Hours On Site</th><th>Reason</th></tr></thead>
+          <tbody id="d-rows"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="ex-pay" id="ex-pay">
       <h2>Before Payroll Closes</h2>
       <p class="page-caption">Every worker day in <span id="pay-range">this month</span>, all sites, that would
@@ -226,10 +243,10 @@
 
     // the cards, in the order the office works them: act, act, review, watch
     var KINDS = [
-      { key: "missed",      label: "Punch Out Missing", icon: "alert", tone: "bad"  },
-      { key: "overlong",    label: "Overlong",          icon: "clock", tone: "bad"  },
+      { key: "missed",      label: "Missing Punch-Out", icon: "alert", tone: "bad"  },
+      { key: "overlong",    label: "Long Shift",          icon: "clock", tone: "bad"  },
       // Early Start is no longer an item (owner, 3 Dec 2026; DB 0145): every day counts from the normal start
-      { key: "long_open",   label: "Open 20 h+",        icon: "clock", tone: "grey" }
+      { key: "long_open",   label: "Shift Still Open",        icon: "clock", tone: "grey" }
     ];
     var KIND_ORDER = {};
     KINDS.forEach(function (k, i) { KIND_ORDER[k.key] = i; });
@@ -238,11 +255,15 @@
     var KIND_LABEL = {};
     KINDS.forEach(function (k) { KIND_LABEL[k.key] = k.label; });
     var RULES = [];   // 0131: the rules, for the words (get_work_rules)
-    var WHY_WORDS = { missed: "Punch Out Missing", open: "Still Open", overlong: "Overlong",
+    var WHY_WORDS = { missed: "Missing Punch-Out", open: "Still Open", overlong: "Long Shift",
                       unpriced: "Unpriced", pending_request: "Request Pending" };
     var WHY_CLASS = { missed: "ex-kind-missed", open: "ex-kind-long_open", overlong: "ex-kind-overlong",
                       unpriced: "chip-warn", pending_request: "ex-kind-declared" };
-    var UNKNOWN = "Unknown Location";
+    var UNKNOWN = "—";                    // no site named by the punch (owner, 3 Dec 2026: a plain dash)
+    // THE THREE LISTS (owner, 3 Dec 2026): Pending = the office must answer (pay waits on it);
+    // Review = worth a look, nothing to answer (a shift still running); Completed = what was decided.
+    var LIST_KINDS = { pending: ["missed", "overlong"], review: ["long_open"] };
+    function inList(r) { return (LIST_KINDS[X.list] || []).indexOf(r.kind) !== -1; }
     var COLS = 8;
     // one tap is a reason (15 Oct review): what the office checked before accepting
     var ACCEPT_REASONS = ["Crew Finished Together", "Supervisor Confirmed", "Site Record", "Other"];
@@ -250,12 +271,14 @@
     var X = {
       rows: [], unpriced: null, projects: [],
       canEdit: false, loading: true, loadErr: "", payErr: "",
+      list: "pending",        // pending | review | completed (the address: ?list=)
       kind: "", project: "", company: "", q: "",
       all: true, from: "", to: "",   // All Unresolved (the database's floor to today) or a chosen range
       open: null,             // the key of the row whose panel is open (one at a time)
       act: null,              // { key, act, note, form, err, busy, invalid } — the answer being given
       crewCache: {},          // "date|projectId" -> rows | { err }
       ok: "", err: "",        // the result banner of the last action
+      crew: null,             // { key, picks: { rowKey: true }, note, busy, err } — a crew being confirmed together
       undo: null              // { staffId, workDate, shiftNo, kind, who } — Undo for the last acceptance
     };
 
@@ -383,12 +406,11 @@
     function whySentence(r) {
       switch (r.kind) {
         case "missed":
-          return "Left without a punch-out. Unpriced until the office rules the finish time.";
+          return "No punch-out. Enter the finish time.";
         case "long_open":
-          return "Open for " + hoursText(r.hours) + (isToday(r) ? ", still running" : "") +
-                 ". The worker is asked when punching out; nothing is priced yet.";
+          return "Open for " + hoursText(r.hours) + (isToday(r) ? ", still running" : "") + ". The worker is asked when punching out.";
         case "overlong":
-          return "Over the long-shift line (" + hoursText(r.hours) + " on site; the line is " + lineWord(r) + ") and not accepted. Unpriced until accepted as punched or a time is ruled.";
+          return hoursText(r.hours) + " on site, over " + lineWord(r) + ". Hours pending confirmation.";
         case "early_start":
           return "Started " + Dash.klTime(r.official_in_at || r.in_at) + ". " + minsText(uncreditedMins(r)) +
                  " before the day's start is not credited until accepted (from 1 Nov 2026 an accepted early start counts as overtime).";
@@ -470,25 +492,136 @@
           inner = '<p class="ex-crew-head"><b>' + escHtml(r.project_name || UNKNOWN) + "</b> on " +
                   escHtml(dayWords(r)) + " — " + (others < 1 ? "nobody else punched here that day."
                     : others + (others === 1 ? " other worker" : " other workers") + ", taps as recorded.") + "</p>";
+          // the men of this crew who are also waiting as a Long Shift may be confirmed together
+          var pend = (r.kind === "overlong" && X.canEdit && !r.request_pending) ? crewPending(r) : [], pick = pend.length >= 2 ? crewPickState(r) : null;
+          var pendOf = function (w) { return pend.filter(function (x) { return x.staff_id === w.staff_id; })[0]; };
           if (rows.length) {
-            inner += '<table class="ex-crew-tbl"><thead><tr><th>Worker</th><th>In</th><th>Out</th><th>Hours</th></tr></thead><tbody>' +
+            inner += '<table class="ex-crew-tbl"><thead><tr>' + (pick ? "<th></th>" : "") + '<th>Worker</th><th>In</th><th>Out</th><th>Hours</th></tr></thead><tbody>' +
               rows.map(function (w) {
+                var px = pick ? pendOf(w) : null;
+                var tick = !pick ? "" : "<td>" + (px ? '<input type="checkbox" data-crew-pick="' + esc(rowKey(px)) + '"' + (pick.picks[rowKey(px)] ? " checked" : "") +
+                           (pick.busy ? " disabled" : "") + ' aria-label="Confirm ' + esc(w.full_name || "") + '">' : "") + "</td>";
                 var missed = (w.shifts || []).some(function (s) { return s && s.missed; });
                 var out = w.open_shift && !w.last_out_at ? '<span class="chip chip-warn">Still Open</span>'
                         : escHtml(timeWord(w.last_out_at, r.work_date));
                 var tags = "";
-                if (missed) tags += ' <span class="chip ex-kind-missed">Punch Out Missing</span>';
+                if (missed) tags += ' <span class="chip ex-kind-missed">Missing Punch-Out</span>';
                 if (w.flexible_hours) tags += ' <span class="chip badge-gray">Flexible Hours</span>';   // comes and goes at its own times
                 if (w.has_correction) tags += ' <span class="chip badge-gray">Corrected</span>';
                 if (Number(w.shift_count) > 1) tags += ' <span class="chip badge-gray">' + w.shift_count + " Shifts</span>";
-                return '<tr class="' + (w.staff_id === r.staff_id ? "ex-me" : "") + '"><td>' + escHtml(w.full_name || "—") +
+                return '<tr class="' + (w.staff_id === r.staff_id ? "ex-me" : "") + '">' + tick + "<td>" + escHtml(w.full_name || "—") +
                        "</td><td>" + escHtml(Dash.klTime(w.first_in_at)) + "</td><td>" + out + tags + "</td><td>" +
                        escHtml(w.hours_on_site == null ? "—" : hoursText(w.hours_on_site)) + "</td></tr>";
               }).join("") + "</tbody></table>";
+            if (pick) inner += crewGoHtml(r);
           }
         }
       }
       return '<div class="ex-crew"><p class="ex-h">Compare With Crew</p>' + inner + "</div>";
+    }
+
+    /* ---- A MISSING PUNCH-OUT: SUGGESTED FINISH TIMES (owner, 3 Dec 2026) -----------
+       One press fills the Correct Times form; nothing is saved until the office presses
+       Save there, and the form still shows the finish date and the hours. The choices:
+         the time the worker reported (his answer to the phone's question)
+         the time his crew finished: the middle time of the other men who punched at the
+           SAME SITE that day (the site the punch shows, DB 0142), two men or more
+         the normal finish of the rule in force
+       "Enter Another Time" is the Correct Times button. The system never fills one in itself. */
+    function crewOf(r) {
+      if (!r.project_id) return null;
+      var got = X.crewCache[String(r.work_date).slice(0, 10) + "|" + r.project_id];
+      return got && !got.err ? got : null;
+    }
+    function suggestions(r) {
+      var out = [], date = String(r.work_date).slice(0, 10);
+      if (r.declared_out_at) out.push({ iso: r.declared_out_at, label: "Worker Reported" });
+      var crew = crewOf(r);
+      if (crew) {
+        var ends = crew.filter(function (w) { return w.staff_id !== r.staff_id && w.last_out_at && !w.open_shift && !(w.shifts || []).some(function (x) { return x && x.missed; }); })
+                       .map(function (w) { return new Date(w.last_out_at).getTime(); }).sort(function (a, b) { return a - b; });
+        if (ends.length >= 2) {
+          var mid = ends[Math.floor((ends.length - 1) / 2)];
+          out.push({ iso: new Date(Math.round(mid / 60000) * 60000).toISOString(), label: "Crew Finished (" + ends.length + ")" });
+        }
+      }
+      var u = Dash.ruleFor(RULES, r.company_code, r.work_date), end = u && u.day_end ? String(u.day_end).slice(0, 5) : "";
+      if (end && !r.flexible_hours) out.push({ iso: date + "T" + end + ":00+08:00", label: "Normal Finish" });
+      // a time before the punch-in is no finish
+      return out.filter(function (x) { return !r.in_at || new Date(x.iso).getTime() > new Date(r.in_at).getTime(); });
+    }
+    function suggestHtml(r) {
+      var list = suggestions(r);
+      if (!list.length) return "";
+      return '<div class="ex-sugg"><span class="ex-sugg-k">Finish Time</span>' + list.map(function (x) {
+        return '<button type="button" class="btn ex-sugg-b" data-sugg="' + esc(x.iso) + '" data-key="' + esc(rowKey(r)) + '">' +
+               "<b>" + escHtml(timeWord(x.iso, r.work_date)) + "</b> · " + escHtml(x.label) + "</button>";
+      }).join("") + "</div>";
+    }
+    // a suggestion pressed: the Correct Times form opens with that finish on it (the office saves, or changes it)
+    function useSuggestion(r, iso) {
+      var spec = formSpec(r), form = CorrectForm.start(spec);
+      form.tOut = CorrectForm.klHHMM(iso);
+      form.next = CorrectForm.klDate(iso) > spec.workDate; form.nextTouched = true;
+      form.why = "Forgot To Punch Out";
+      X.act = { key: rowKey(r), act: "rule", note: "", form: form, err: "", busy: false, invalid: "" };
+      X.open = rowKey(r);
+      renderRows(); rulePreview(r);
+    }
+
+    /* ---- A CREW'S LONG NIGHT: CONFIRM SEVERAL MEN TOGETHER (owner, 3 Dec 2026) ------
+       In Compare With Crew, every man of that site and day who is ALSO waiting as a Long
+       Shift gets a tick. One reason, one press: the existing confirm is sent once for each
+       ticked man, so each has his own record under the office's name and can be undone
+       alone. Confirming only; a time is corrected one man at a time. A man whose own
+       request is waiting is left out (it is answered first). */
+    function crewPending(r) {
+      var date = String(r.work_date).slice(0, 10);
+      return X.rows.filter(function (x) {
+        return x.kind === "overlong" && !x.request_pending && String(x.work_date).slice(0, 10) === date && x.project_id && x.project_id === r.project_id;
+      });
+    }
+    function crewPickState(r) {
+      var key = rowKey(r);
+      if (!X.crew || X.crew.key !== key) {
+        var picks = {}, mine = new Date(r.out_at || 0).getTime();
+        // ticked to begin with: the row itself and the men who finished within 30 minutes of him
+        crewPending(r).forEach(function (x) { picks[rowKey(x)] = rowKey(x) === key || Math.abs(new Date(x.out_at || 0).getTime() - mine) <= 30 * 60000; });
+        X.crew = { key: key, picks: picks, note: "", busy: false, err: "" };
+      }
+      return X.crew;
+    }
+    function crewGoHtml(r) {
+      var st = crewPickState(r), n = crewPending(r).filter(function (x) { return st.picks[rowKey(x)]; }).length;
+      return '<div class="ex-crew-go">' +
+        '<div class="ex-reasons">' + ACCEPT_REASONS.filter(function (t) { return t !== "Other"; }).map(function (t) {
+          return '<button type="button" data-crew-reason="' + esc(t) + '" aria-pressed="' + (st.note === t) + '"' + (st.busy ? " disabled" : "") + ">" + escHtml(t) + "</button>";
+        }).join("") + "</div>" +
+        '<button type="button" class="btn btn-primary" data-crew-go' + (st.busy || n < 2 ? " disabled" : "") + ">" +
+          (st.busy ? "Confirming…" : "Confirm " + n + " Workers’ Attendance") + "</button>" +
+        '<span class="muted">Each worker keeps his own record and can be undone alone.</span>' +
+        '<div class="ex-confirm-err" role="alert">' + escHtml(st.err || "") + "</div>" +
+      "</div>";
+    }
+    async function submitCrew(r) {
+      var st = crewPickState(r);
+      if (st.busy) return;
+      var rows = crewPending(r).filter(function (x) { return st.picks[rowKey(x)]; });
+      if (rows.length < 2) return;
+      if (!st.note) { st.err = "Pick a reason — it is recorded for each worker."; renderRows(); return; }
+      st.busy = true; st.err = ""; renderRows();
+      var done = [], failed = [];
+      for (var i = 0; i < rows.length; i++) {
+        var x = rows[i], res = null;
+        try { res = await Dash.acceptShiftAsPunched(x.staff_id, String(x.work_date).slice(0, 10), x.shift_no, "long", st.note); }
+        catch (e) { res = { ok: false, message: (e && e.message) || String(e) }; }
+        if (res && res.ok !== false) done.push(x.full_name || "—");
+        else failed.push((x.full_name || "—") + ": " + ((res && (res.message || res.code)) || "no answer"));
+      }
+      X.crew = null; X.act = null; X.undo = null;
+      X.ok = done.length ? "Attendance confirmed — " + done.length + (done.length === 1 ? " worker: " : " workers: ") + done.join(", ") + "." : "";
+      X.err = failed.length ? "Not confirmed, still waiting — " + failed.join("; ") : "";
+      await load(true);
     }
 
     // the answer: the buttons for this kind, and the form of the one pressed
@@ -500,7 +633,7 @@
         h += '<p class="muted">View only — settling a shift needs the Attendance edit permission.</p>';
       } else if (r.request_pending) {
         // 15 Oct review: a shift with a worker's request waiting is answered first
-        h += '<p class="muted">Answer the worker’s request first. Accepting and ruling are held until then.</p>';
+        h += '<p class="muted">Answer the worker’s request first. Confirming and correcting are held until then.</p>';
       } else if (r.kind === "long_open" && isToday(r)) {
         h += '<p class="muted">Still Running — nothing to do yet. The worker is asked when punching out.</p>';
       } else {
@@ -509,8 +642,9 @@
           return '<button type="button" class="btn ' + (cls || "") + '" data-act="' + act + '" data-key="' + esc(key) +
                  '" aria-pressed="' + (a === act) + '">' + label + "</button>";
         }
-        if (r.kind === "overlong")    b += btn("accept", "Accept As Punched", "ex-accept");
-        b += btn("rule", "Rule The Times");
+        if (r.kind === "overlong")    b += btn("accept", "Confirm Attendance", "ex-accept");
+        b += btn("rule", r.kind === "missed" ? "Enter Another Time" : "Correct Times");
+        if (r.kind === "missed" && a !== "rule") h += suggestHtml(r);
         h += '<div class="ex-acts">' + b + "</div>";
         if (a === "accept" || a === "early" || a === "keep") h += confirmHtml(r);
         if (a === "rule") h += CorrectForm.html(formSpec(r), X.act.form,
@@ -531,7 +665,7 @@
         what = "Accept <b>" + who + "</b>’s shift on " + when + " as punched — " + span + "?";
         hint = "The shift is priced exactly as tapped. The punches stay as they are; the acceptance and your reason are " +
                "recorded under your name and can be undone.";
-        label = "Reason (required)"; placeholder = "pick one above, or write it"; go = "Accept As Punched"; required = true; reasons = ACCEPT_REASONS;
+        label = "Reason (required)"; placeholder = "pick one above, or write it"; go = "Confirm Attendance"; required = true; reasons = ACCEPT_REASONS;
       } else if (act === "early") {
         what = "Count <b>" + who + "</b>’s shift on " + when + " from the real punch-in, " +
                escHtml(Dash.klTime(r.official_in_at || r.in_at)) + "?";
@@ -594,7 +728,7 @@
       return true;
     }
     function visibleRows() {
-      return X.rows.filter(function (r) { return matchesFilters(r) && (!X.kind || r.kind === X.kind); });
+      return X.rows.filter(function (r) { return inList(r) && matchesFilters(r) && (!X.kind || r.kind === X.kind); });
     }
     function countOf(kind) {
       return X.rows.filter(function (r) { return r.kind === kind && matchesFilters(r); }).length;
@@ -614,7 +748,7 @@
     }
 
     function renderStats() {
-      document.getElementById("ex-stats").innerHTML = KINDS.map(function (c) {
+      document.getElementById("ex-stats").innerHTML = KINDS.filter(function (c) { return (LIST_KINDS[X.list] || []).indexOf(c.key) !== -1; }).map(function (c) {
         var on = X.kind === c.key;
         return '<button type="button" class="istat tone-' + c.tone + (on ? " on" : "") +
                  '" data-card="' + c.key + '" aria-pressed="' + on + '">' +
@@ -661,8 +795,8 @@
       }
       count.textContent = X.q.trim() ? rows.length + " shown" : "";
       foot.textContent = X.rows.length
-        ? "Click a row for the punches, the crew and the answers. Settling a shift takes it off this list. " +
-          "Off-site punch-outs sort first within a kind."
+        ? (X.list === "review" ? "A shift still running needs no answer. It leaves this list when the worker punches out."
+                               : "Click a row for the punches, the crew and the answers. A settled shift moves to Completed.")
         : "";
 
       if (X.loadErr) { tbody.innerHTML = UI.emptyRow(COLS, "Nothing to show."); return; }
@@ -670,7 +804,7 @@
         var msg;
         if (X.q.trim()) msg = "No shift from a worker matching “" + X.q.trim() + "”.";
         else if (X.kind) msg = "No " + KIND_LABEL[X.kind] + " shifts" + rangeWords() + ".";
-        else msg = "Nothing to settle" + rangeWords() + ".";
+        else msg = (X.list === "review" ? "Nothing to review" : "Nothing waiting") + rangeWords() + ".";
         tbody.innerHTML = UI.emptyRow(COLS, msg);
         return;
       }
@@ -911,14 +1045,14 @@
       if (review) {
         X.ok = res.message || (c.act === "approve" ? "Request approved — " + who + "." : "Request rejected — " + who + ".");
       } else {
-        X.ok = (c.act === "accept" ? "Accepted as punched — " : c.act === "early" ? "Credited from the punch-in — " : "Kept from the day's start — ") + who +
+        X.ok = (c.act === "accept" ? "Attendance confirmed — " : c.act === "early" ? "Credited from the punch-in — " : "Kept from the day's start — ") + who +
                (c.act !== "keep" && res.working_minutes != null ? ". The day now prices at " + minsText(res.working_minutes) + "." : ".");
         X.undo = { staffId: r.staff_id, workDate: String(r.work_date).slice(0, 10), shiftNo: r.shift_no, kind: KIND_OF[c.act], who: who };
       }
       await load(true);
     }
 
-    // Rule The Times: the ruling goes to the corrections layer, per shift
+    // Correct Times: the ruling goes to the corrections layer, per shift
     async function submitRule() {
       var c = X.act;
       if (!c || c.busy || c.act !== "rule") return;
@@ -978,6 +1112,78 @@
 
     /* -------------------------------- boot --------------------------------- */
 
+    /* ------------------------------ COMPLETED ------------------------------
+       What the office decided (DB 0146, get_attendance_decisions): by the day it was decided,
+       newest first, with the hours on site before and after. Read only. */
+    var DONE = { rows: null, err: "", from: "", to: "", longOnly: false, q: "" };
+    var DECISION_WORDS = { set_day_correction: "Times Corrected", set_shift_correction: "Times Corrected", shift_accepted: "Attendance Confirmed",
+                           revoke_attendance_request: "Approval Taken Back", shift_removed: "Shift Removed", shift_restored: "Shift Restored" };
+    function decisionWord(d) {
+      if (d.action === "review_attendance_request") return /^Rejected/i.test(d.summary || "") ? "Request Rejected" : "Request Approved";
+      return DECISION_WORDS[d.action] || UI.label(d.action);
+    }
+    function doneHours(d) {
+      var b = d.before_hours, a = d.after_hours, has = function (x) { return x !== null && x !== undefined; };
+      if (!has(b) && !has(a)) return "—";
+      var same = has(b) && has(a) && Math.abs(Number(b) - Number(a)) < 0.02;
+      return same ? hoursText(a) + " (No Change)" : (has(b) ? hoursText(b) : "—") + " \u2192 " + (has(a) ? hoursText(a) : "—");
+    }
+    function renderDone() {
+      var tbody = document.getElementById("d-rows"), count = document.getElementById("d-count");
+      if (DONE.err) { tbody.innerHTML = UI.emptyRow(7, DONE.err); count.textContent = ""; return; }
+      if (DONE.rows === null) { tbody.innerHTML = UI.loadingRow(7); count.textContent = ""; return; }
+      var q = DONE.q.trim().toLowerCase();
+      var rows = DONE.rows.filter(function (d) {
+        return (!DONE.longOnly || d.long_day) &&
+               (!q || (String(d.full_name || "") + " " + String(d.employee_code || "")).toLowerCase().indexOf(q) !== -1);
+      });
+      count.textContent = rows.length + " of " + DONE.rows.length;
+      if (!rows.length) { tbody.innerHTML = UI.emptyRow(7, "None"); return; }
+      tbody.innerHTML = rows.map(function (d) {
+        var day = d.work_date ? String(d.work_date).slice(0, 10) : "";
+        return '<tr' + (d.long_day ? ' class="done-long"' : "") + ">" +
+          UI.td("Decided", escHtml(Dash.klDateTime(d.decided_at))) +
+          UI.td("By", escHtml(d.decided_by || "—")) +
+          UI.td("Worker", "<b>" + escHtml(d.full_name || "") + "</b>" + (d.employee_code ? ' <span class="muted">' + escHtml(d.employee_code) + "</span>" : "")) +
+          UI.td("Day", day ? '<a class="section-link" href="attendance.html?date=' + encodeURIComponent(day) + "&open=" + encodeURIComponent(d.staff_id) + '">' +
+                             escHtml(weekday(day) + " " + UI.dstr(day)) + "</a>" : "—") +
+          UI.td("Decision", escHtml(decisionWord(d))) +
+          UI.td("Hours On Site", '<span class="done-h' + (d.long_day ? " is-long" : "") + '">' + escHtml(doneHours(d)) + "</span>") +
+          UI.td("Reason", escHtml(d.reason || ""), "wrap") +
+        "</tr>";
+      }).join("");
+    }
+    async function loadDone() {
+      DONE.rows = null; DONE.err = ""; renderDone();
+      try {
+        var rows = Dash.getAttendanceDecisions ? await Dash.getAttendanceDecisions(DONE.from, DONE.to) : null;
+        if (rows === null) DONE.err = "The Completed list is not switched on in the database yet (update 0146).";
+        else DONE.rows = Array.isArray(rows) ? rows : [];
+      } catch (e) { DONE.err = (e && e.message) || String(e); }
+      renderDone();
+    }
+    function initCompleted(today) {
+      ["ex-stats", "ex-controls", "ex-foot", "ex-pay"].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = true; });
+      var tbl = document.querySelector(".tbl-ex"); if (tbl) tbl.hidden = true;
+      document.getElementById("ex-title").textContent = "Completed";
+      document.getElementById("ex-sub").textContent = "What the office decided, newest first, with the hours on site before and after. A day over 16 hours is marked. Times are Malaysia time.";
+      document.getElementById("done-wrap").hidden = false;
+      var from = document.getElementById("d-from"), to = document.getElementById("d-to");
+      var back = new Date(today + "T00:00:00Z"); back.setUTCDate(back.getUTCDate() - 30);
+      DONE.from = back.toISOString().slice(0, 10); DONE.to = today;
+      from.value = DONE.from; to.value = DONE.to; from.max = today; to.max = today;
+      function onDates() {
+        if (!from.value || !to.value || from.value > to.value) return;
+        DONE.from = from.value; DONE.to = to.value; loadDone();
+      }
+      from.addEventListener("change", onDates); to.addEventListener("change", onDates);
+      document.getElementById("d-long").addEventListener("click", function () {
+        DONE.longOnly = !DONE.longOnly; this.setAttribute("aria-pressed", String(DONE.longOnly)); this.classList.toggle("btn-primary", DONE.longOnly); renderDone();
+      });
+      document.getElementById("d-text").addEventListener("input", function () { DONE.q = this.value; renderDone(); });
+      loadDone();
+    }
+
     window.onShellReady = async function () {
       try {
         X.canEdit = Dash.can("attendance.edit");
@@ -985,7 +1191,14 @@
 
         // deep links: exceptions.html?kind=missed&project=<uuid>&from=…&to=…
         var p = new URLSearchParams(location.search);
-        if (p.get("kind") && KIND_LABEL[p.get("kind")]) X.kind = p.get("kind");
+        X.list = p.get("list") === "review" || p.get("list") === "completed" ? p.get("list") : "pending";
+        if (X.list === "completed") { initCompleted(today); return; }
+        if (X.list === "review") {
+          document.getElementById("ex-title").textContent = "Review";
+          document.getElementById("ex-sub").textContent = "Shifts still running for 20 hours or more. Nothing to answer; they move by themselves. Times are Malaysia time.";
+          document.getElementById("ex-pay").hidden = true;
+        }
+        if (p.get("kind") && KIND_LABEL[p.get("kind")] && (LIST_KINDS[X.list] || []).indexOf(p.get("kind")) !== -1) X.kind = p.get("kind");
         if (p.get("project")) X.project = p.get("project");
         if (p.get("company") === "HF-BP" || p.get("company") === "Hai Fu") X.company = p.get("company");
         if (/^\d{4}-\d{2}-\d{2}$/.test(p.get("from") || "") && /^\d{4}-\d{2}-\d{2}$/.test(p.get("to") || "")) {
@@ -1075,7 +1288,19 @@
         });
 
         var tbody = document.getElementById("ex-rows");
+        tbody.addEventListener("change", function (ev) {
+          var pk = ev.target.getAttribute && ev.target.getAttribute("data-crew-pick");
+          if (pk && X.crew && !X.crew.busy) { X.crew.picks[pk] = ev.target.checked; X.crew.err = ""; renderRows(); }
+        });
         tbody.addEventListener("click", function (ev) {
+          // a suggested finish time: the Correct Times form opens with it
+          var sg = ev.target.closest("button[data-sugg]");
+          if (sg) { var sr = byKey(sg.getAttribute("data-key")); if (sr) useSuggestion(sr, sg.getAttribute("data-sugg")); return; }
+          // the crew: its reason, and the one press
+          var cq = ev.target.closest("button[data-crew-reason]");
+          if (cq && X.crew && !X.crew.busy) { X.crew.note = cq.getAttribute("data-crew-reason"); X.crew.err = ""; renderRows(); return; }
+          if (ev.target.closest("button[data-crew-go]")) { var gr = X.crew && byKey(X.crew.key); if (gr) submitCrew(gr); return; }
+          if (ev.target.closest("input[data-crew-pick]")) return;      // a tick is not a press on the row
           // a reason chip fills the note; Other clears it for typing
           var rb = ev.target.closest("button[data-reason]");
           if (rb && X.act && !X.act.busy) {
@@ -1088,7 +1313,7 @@
             }
             return;
           }
-          // Rule The Times: its chips and buttons
+          // Correct Times: its chips and buttons
           var cr = ev.target.closest("button[data-cf-reason]");
           if (cr && X.act && X.act.act === "rule" && !X.act.busy) {
             var why = document.querySelector('[data-cf="why"]');

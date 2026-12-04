@@ -265,8 +265,8 @@
      Attendance, Requests, Exceptions and Leave were four menu entries for one
      job: making each worker's day right for payroll. They are ONE entry now,
      and these tabs sit at the top of each of the four pages:
-         Day | Month | To Settle (n) | Leave
-     To Settle = what waits for the office: the workers' requests and the
+         Day | Month | Action Required (n) | Leave
+     Action Required = what waits for the office: the workers' requests and the
      days the system could not price, as two lists under the one tab.
      The pages themselves are untouched; this only changes how they are
      reached. A tab shows only for a login that may open its page. */
@@ -304,16 +304,31 @@
       h += tab("day", "attendance.html" + attQuery("view=day"), "Day");
       h += tab("month", "attendance.html" + attQuery("view=month"), "Month");
     }
-    if (settleHref) h += tab("settle", settleHref + attQuery(), "To Settle", '<b class="att-n" id="att-n-settle" hidden></b>');
+    if (settleHref) h += tab("settle", settleHref + attQuery(), "Action Required", '<b class="att-n" id="att-n-settle" hidden></b>');
     if (can["leave.html"]) h += tab("leave", "leave.html" + attQuery(), "Leave");
+    // Under Action Required (owner, 3 Dec 2026): Pending | Review | Completed.
+    //   Pending   = the office must answer: the workers' requests and the attendance issues,
+    //               kept as two lists (his ruling: one list would grow too long)
+    //   Review    = shifts still running; nothing to answer
+    //   Completed = what the office decided
     var sub = "";
-    if (on === "settle" && can["requests.html"] && can["exceptions.html"]) {
-      sub = '<div class="att-subtabs">' +
-        '<a href="requests.html' + attQuery() + '"' + (page === "requests.html" ? ' class="on" aria-current="page"' : "") +
-          '>Requests<b class="att-n" id="att-n-req" hidden></b></a>' +
-        '<a href="exceptions.html' + attQuery() + '"' + (page === "exceptions.html" ? ' class="on" aria-current="page"' : "") +
-          '>Exceptions<b class="att-n" id="att-n-exc" hidden></b></a>' +
+    if (on === "settle") {
+      var list = page === "exceptions.html" ? (new URLSearchParams(window.location.search).get("list") || "pending") : "pending";
+      if (list !== "review" && list !== "completed") list = "pending";
+      var lnk = function (href, isOn, label, nId) {
+        return '<a href="' + href + '"' + (isOn ? ' class="on" aria-current="page"' : "") + ">" + label +
+               (nId ? '<b class="att-n" id="' + nId + '" hidden></b>' : "") + "</a>";
+      };
+      sub = '<div class="att-subtabs">' + lnk(settleHref + attQuery(), list === "pending", "Pending", "att-n-pending") +
+        (can["exceptions.html"] ? lnk("exceptions.html" + attQuery("list=review"), list === "review", "Review", "att-n-review") +
+                                  lnk("exceptions.html" + attQuery("list=completed"), list === "completed", "Completed", "") : "") +
       "</div>";
+      if (list === "pending" && can["requests.html"] && can["exceptions.html"]) {
+        sub += '<div class="att-subtabs att-subtabs-2">' +
+          lnk("requests.html" + attQuery(), page === "requests.html", "Worker Requests", "att-n-req") +
+          lnk("exceptions.html" + attQuery(), page === "exceptions.html", "Attendance Issues", "att-n-exc") +
+        "</div>";
+      }
     }
     return '<nav class="att-tabs" aria-label="Attendance">' + h + "</nav>" + sub;
   }
@@ -345,15 +360,22 @@
         : Promise.resolve(null),
       // the days the system could not price
       (may("exc") && allowed("exceptions.html", acc) && typeof Dash.getPunchExceptions === "function")
-        ? Dash.getPunchExceptions(null, null).then(function (r) { return Array.isArray(r) ? r.length : null; }).catch(function () { return null; })
+        ? Dash.getPunchExceptions(null, null).then(function (r) {
+            if (!Array.isArray(r)) return null;
+            // Pending = a finish to set or a long shift to confirm; Review = a shift still running; an early start is no longer an item
+            return { pending: r.filter(function (x) { return x.kind === "missed" || x.kind === "overlong"; }).length,
+                     review: r.filter(function (x) { return x.kind === "long_open"; }).length };
+          }).catch(function () { return null; })
         : Promise.resolve(null)
     ];
     Promise.all(jobs).then(function (n) {
       var req = (n[0] === null && n[1] === null) ? null : (n[0] || 0) + (n[1] || 0);
-      var exc = n[2];
+      var exc = n[2] ? n[2].pending : null, total = (req === null && exc === null) ? null : (req || 0) + (exc || 0);
       put("att-n-req", req);
       put("att-n-exc", exc);
-      put("att-n-settle", (req === null && exc === null) ? null : (req || 0) + (exc || 0));
+      put("att-n-pending", total);
+      put("att-n-review", n[2] ? n[2].review : null);
+      put("att-n-settle", total);
     });
   }
 
@@ -848,7 +870,7 @@
       return;
     }
 
-    initAttTabs(page, acc);                       // Day | Month | To Settle | Leave, on the four attendance pages
+    initAttTabs(page, acc);                       // Day | Month | Action Required | Leave, on the four attendance pages
 
     // page scripts hook their loading here (runs only when access is allowed)
     if (typeof window.onShellReady === "function") window.onShellReady(profile);
