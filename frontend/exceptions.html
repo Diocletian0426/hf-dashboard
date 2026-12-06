@@ -139,8 +139,10 @@
     .ex-pun { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .ex-pun .ex-sub { color: var(--ink-2); }
     .ex-plus { font-size: 11px; color: var(--ink-3); margin-left: 3px; }
-    .ex-dur { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; text-align: right; }
-    th.ex-dur-h { text-align: right; }
+    /* the duration ends on one edge, with clear air before the issue beside it */
+    .tbl-ex td.ex-dur { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; text-align: right; padding-right: 44px; }
+    .tbl-ex th.ex-dur-h { text-align: right; padding-right: 44px; }
+    .ex-durv .ex-sub { display: block; margin-top: 1px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
     .ex-issue { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; white-space: nowrap; }
     .ex-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: #687789; }
     .ex-issue.k-missed { color: #B92E3A; }   .ex-issue.k-missed .ex-dot { background: #B92E3A; }
@@ -501,6 +503,11 @@
       var days = Math.round((new Date(d1 + "T00:00:00Z") - new Date(d0 + "T00:00:00Z")) / 86400000);
       return escHtml(Dash.klTime(r.out_at)) + (days > 0 ? '<span class="ex-plus" title="' + esc(Dash.klDateTime(r.out_at)) + '">+' + days + "</span>" : "");
     }
+    // the duration: the figure alone on its line, so every figure ends on the same edge; a shift
+    // with no punch-out says Elapsed UNDER the figure, not beside it (owner, 6 Dec 2026)
+    function durHtml(r) {
+      return '<div class="ex-durv">' + escHtml(hoursText(r.hours)) + (r.out_at ? "" : '<span class="ex-sub">Elapsed</span>') + "</div>";
+    }
     function rowHtml(r) {
       var key = rowKey(r), open = X.open === key;
       return '<tr class="ex-row' + (open ? " ex-open" : "") + '" data-key="' + esc(key) + '" tabindex="0" aria-selected="' + open + '"' +
@@ -510,7 +517,7 @@
           UI.td("Date", '<div class="ex-date">' + escHtml(UI.dstr(r.work_date)) + '<span class="ex-sub">' + escHtml(weekday(r.work_date)) +
             (Number(r.shift_no) > 1 ? " · Shift " + escHtml(r.shift_no) : "") + "</span></div>") +
           UI.td("Punches", '<div class="ex-pun">' + escHtml(Dash.klTime(r.in_at)) + '<span class="ex-sub">' + outShort(r) + "</span></div>") +
-          UI.td("Duration", hoursWord(r), "ex-dur") +
+          UI.td("Duration", durHtml(r), "ex-dur") +
           UI.td("Issue", issueHtml(r), "wrap") +
           '<td class="ex-chev" aria-hidden="true">&rsaquo;</td>' +
         "</tr>";
