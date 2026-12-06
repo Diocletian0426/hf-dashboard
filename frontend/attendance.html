@@ -2032,6 +2032,12 @@
       var got = CORR.crew, date = String(r.work_date).slice(0, 10);
       if (!got) return '<p class="detail-note">Loading the crew…</p>';
       if (got.err) return '<p class="detail-note">Could not load the crew: ' + esc(got.err) + "</p>";
+      return crewTableHtml(r, got);
+    }
+    // the table itself: the worker first, then the crew by finish time. Used by the panel and by the
+    // Day view's row detail, which already holds the day's rows and so needs no read of its own.
+    function crewTableHtml(r, got) {
+      var date = String(r.work_date).slice(0, 10);
       var rows = got.slice().sort(function (a, b) {
         var am = a.staff_id === r.staff_id ? 0 : 1, bm = b.staff_id === r.staff_id ? 0 : 1;
         if (am !== bm) return am - bm;
@@ -3077,12 +3083,16 @@
         // THE DRAWER SAYS ONLY WHAT THE ROW CANNOT: an unpriced day's reason,
         // the office's ruling, the punches themselves, and the door to the panel.
         function detailHtml(s, punches, i) {
+          // Compare With Crew (owner, 7 Dec 2026): the others at the same site, from the day's rows already on the page
+          var crew = !s.project_id ? "" : '<p class="detail-head">Compare With Crew</p>' +
+            crewTableHtml(s, shifts.filter(function (x) { return x.project_id === s.project_id; }));
           return '<div class="detail-box">' +
             unpricedNote(s) + twoShiftNote(s) +
             correctionBlock(s) +
             (punches.length || shiftsOf(s).length > 1
               ? (s.has_correction ? '<p class="detail-head">Original Punches</p>' : "") + punchesHtml(s, punches)
               : '<p class="detail-note">No Punches Found</p>') +
+            crew +
           "</div>";
         }
 
