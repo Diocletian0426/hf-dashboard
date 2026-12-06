@@ -64,8 +64,6 @@
     .ex-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: #687789; }
     .ex-issue.k-missed_shift { color: #976313; } .ex-issue.k-missed_shift .ex-dot { background: #976313; }
     .ex-issue.k-change_times { color: #3A5A99; } .ex-issue.k-change_times .ex-dot { background: #3A5A99; }
-    .ex-issue.k-leave { color: #2F6B4F; }        .ex-issue.k-leave .ex-dot { background: #2F6B4F; }
-    .ex-issue.k-mc { color: #B92E3A; }           .ex-issue.k-mc .ex-dot { background: #B92E3A; }
     .ex-more { display: block; margin: 1px 0 0 14px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
     .ex-chev { color: var(--ink-3); font-size: 16px; text-align: right; width: 18px; }
     .ex-foot { margin: var(--sp-3) 0 0; }
@@ -87,11 +85,9 @@
     .ex-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13.5px; margin-top: 8px; }
     .ex-kv span { color: var(--ink-3); font-size: 12px; }
     .ex-kv b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
-    .ex-kv b.rq-warn { color: var(--warn-ink); }
     .ex-kv-note { display: block; margin-top: 10px; }
     .ex-kv-note p { margin: 2px 0 0; color: var(--ink); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .ex-kv-note p.is-none { color: var(--ink-3); }
-    .rq-link { font: inherit; font-weight: 600; font-size: 13.5px; border: 0; background: none; padding: 0; cursor: pointer; }
     .ex-dday { margin: 0 0 8px; font-weight: 600; }
     .ex-dpun { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 4px; }
     .ex-dpun span { display: block; font-size: 12px; color: var(--ink-3); }
@@ -111,11 +107,10 @@
                   padding-top: 12px; border-top: 1px dashed var(--line-strong); }
     .ex-confirm label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%;
                         font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
-    .ex-confirm input[type="text"], .ex-confirm select {
+    .ex-confirm input[type="text"] {
       font-family: var(--font); font-size: 13.5px; color: var(--ink); height: 36px; box-sizing: border-box;
       padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-solid); }
-    .ex-confirm input[aria-invalid="true"], .ex-confirm select[aria-invalid="true"] { border-color: var(--danger); }
-    .ex-confirm label.rq-tick { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 6px; }
+    .ex-confirm input[aria-invalid="true"] { border-color: var(--danger); }
     .ex-confirm-err { flex: 1 1 100%; color: var(--danger-ink); font-size: var(--fs-sm); white-space: pre-wrap; }
     .ex-confirm-err:empty { display: none; }
     .ex-next { margin-left: 10px; }
@@ -142,16 +137,18 @@
 
   <main id="main">
     <!-- ================= ATTENDANCE REQUESTS (office side) ==================
-         The punch app lets a worker ask for three things; the office rules here.
+         The punch app lets a worker ask for two things here; the office rules.
            Missed Shift : worked a past day but never punched: asks for an In
                           and an Out. Approving creates those punches.
            Change Times : fix the In and/or Out of one finished shift (a blank
                           end = keep it). Approving writes the office ruling the
                           pay figures follow.
-           Leave / MC   : the office decides the kind when it approves (DB 0134).
+         LEAVE AND MC ARE NOT HERE (owner, 6 Dec 2026): they are answered on the
+         Leave page, which has its own tab and its own count. An old link to
+         requests.html?kind=leave is sent on to leave.html?status=pending.
          Reading needs attendance.view; Approve / Reject, and Undo on an
-         approved row (it turns Rejected), need attendance.edit; leave needs
-         leave.view / leave.approve. The database re-checks all of it.
+         approved row (it turns Rejected), need attendance.edit. The database
+         re-checks all of it.
          THE PAGE (owner, 6 Dec 2026: the same UI as the Exceptions page):
            - a compact list, one request a row: worker and site, the date, the
              times asked, how long that is, and the kind as a dot with its words.
@@ -192,8 +189,7 @@
         <label>Request<select id="f-kind" aria-label="Kind of request">
           <option value="">All Kinds</option>
           <option value="missed_shift">Missed Shift</option>
-          <option value="change_times">Change Times</option>
-          <option value="leave">Leave</option></select></label>
+          <option value="change_times">Change Times</option></select></label>
         <label>Company<select id="f-company" aria-label="Company">
           <option value="">All Companies</option>
           <option value="HF-BP">HF Bored Piles Malaysia Sdn Bhd</option>
@@ -236,8 +232,6 @@
        Must sit BEFORE shell.js (it stands in for the sign-in the shell asks
        for). Delete this line + requests-demo.js before the pilot starts. -->
   <script src="requests-demo.js"></script>
-  <!-- DEV ONLY, same switch: the invented leave requests. Delete with leave-demo.js. -->
-  <script src="leave-demo.js"></script>
   <script src="shell.js"></script>
 
   <script>
@@ -246,22 +240,18 @@
     var LIMIT = 300, COLS = 6;
     var STATUSES = ["pending", "approved", "rejected"];
     var STATUS_WORD = { pending: "Pending", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled" };
-    var TYPE_LABEL = { missed_shift: "Missed Shift", change_times: "Change Times", leave: "Leave" };
-    var KINDS = ["missed_shift", "change_times", "leave"];
-    // leave (DB 0134): the worker asks for Leave or MC; the office decides the kind at approval
-    var LEAVE_KIND = { leave: "Leave", mc: "MC", annual: "Annual Leave", unpaid: "Unpaid Leave", emergency: "Emergency Leave" };
-    var KIND_PICK = [["annual", "Annual Leave"], ["unpaid", "Unpaid Leave"], ["emergency", "Emergency Leave"], ["mc", "MC"]];
+    var TYPE_LABEL = { missed_shift: "Missed Shift", change_times: "Change Times" };
+    var KINDS = ["missed_shift", "change_times"];
     var DASH = "—";
 
     var R = {
       rows: [], projects: [],
       canEdit: false, loading: true, loadErr: "",
-      canLeave: false, canLeaveApprove: false, leaveErr: "",
       status: "pending", kind: "", project: "", company: "", q: "",
       all: false, from: "", to: "",   // the period: the last 31 days to begin with, or All Dates
       open: null,             // the request whose drawer is open (one at a time)
       openIndex: 0,
-      act: null,              // { id, decision, note, err, busy, invalid, kind, kindInvalid, proofSeen }: the answer being given
+      act: null,              // { id, decision, note, err, busy, invalid }: the answer being given
       ok: "", err: "",        // the result banner of the last answer
       crewCache: {}           // "date|projectId" -> rows | { err }: the crew of a Missed Shift request's site and day
     };
@@ -296,28 +286,7 @@
     }
     function typeLabel(t) { return TYPE_LABEL[t] || UI.label(t); }
     function byId(id) { return R.rows.filter(function (r) { return r.request_id === id; })[0]; }
-    function isLeave(r) { return r.type === "leave"; }
-    function dayCount(r) {
-      if (r.half_day) return "Half Day";
-      var n = Number(r.days);
-      return (isNaN(n) ? "" : n) + (n === 1 ? " Day" : " Days");
-    }
     function dayWords(iso) { return weekday(iso) + " " + UI.dstr(iso); }
-    // a leave row in this page's common shape (get_leave_requests, DB 0134)
-    function leaveRow(l) {
-      return {
-        request_id: l.request_id, type: "leave", status: l.status,
-        staff_id: l.staff_id, full_name: l.full_name, employee_code: l.employee_code, company_code: l.company_code,
-        project_id: l.project_id, project_name: l.project_name,
-        work_date: l.start_date, end_date: l.end_date, days: l.days, half_day: !!l.half_day,
-        leave_type: l.leave_type, source: l.source, proof_path: l.proof_path, proof_seen: !!l.proof_seen,
-        // the file itself opens only for the office (leave.manage): others get has_proof and no path
-        has_proof: !!(l.has_proof || l.proof_path), proof_seen_by_name: l.proof_seen_by_name, requested_type: l.requested_type,
-        reason: l.reason, note: l.status === "cancelled" ? l.cancel_reason : l.review_remarks,
-        created_at: l.created_at, reviewed_at: l.cancelled_at || l.reviewed_at, reviewed_by_name: l.reviewed_by_name
-      };
-    }
-
     // THE TIMES A SHIFT REQUEST ASKS FOR, and how long that is. A Change Times request may leave
     // one end alone: that end is the shift's own time. The length is the plain time between the
     // two (time on site, not pay): a finish typed as 8:00 AM for 8:00 PM shows up here as minutes.
@@ -348,29 +317,25 @@
       };
     }
     function durWord(r) {
-      if (isLeave(r)) return dayCount(r);
       var t = reqTimes(r);
       return t.mins === null ? "" : minsText(t.mins);
     }
 
     /* ------------------------------ the row -------------------------------- */
 
-    function kindKey(r) { return isLeave(r) ? (r.leave_type === "mc" ? "mc" : "leave") : r.type; }
-    function kindWord(r) { return isLeave(r) ? (LEAVE_KIND[r.leave_type] || "Leave") : typeLabel(r.type); }
+    function kindKey(r) { return r.type; }
+    function kindWord(r) { return typeLabel(r.type); }
     // an approval taken back is stored as Rejected with a note that starts "Revoked"
     // (revoke_attendance_request); it reads as what it is
     function statusWord(r) {
       if (r.status === "rejected" && /^Revoked\b/.test(String(r.note || ""))) return "Approval Withdrawn";
       return STATUS_WORD[r.status] || UI.label(r.status);
     }
-    function noProof(r) { return isLeave(r) && r.leave_type === "mc" && !r.has_proof && !r.proof_seen; }
     // the quiet facts under the kind: when it was asked while it waits, who answered once it is answered
     function factsOf(r) {
       var f = [];
       if (r.status !== "pending") f.push(statusWord(r) + (r.reviewed_by_name ? " · " + r.reviewed_by_name : ""));
       else if (r.created_at) f.push("Asked " + Dash.klDateTime(r.created_at));
-      if (r.status === "pending" && noProof(r)) f.push("No Proof");
-      else if (r.status === "pending" && r.source === "office") f.push("Entered By Office");
       return f;
     }
     // ONE kind per row, as a small dot and its words; the other facts in grey under it
@@ -380,7 +345,6 @@
              escHtml(kindWord(r)) + "</span>" + (more ? '<span class="ex-more">' + escHtml(more) + "</span>" : "") + "</div>";
     }
     function timesHtml(r) {
-      if (isLeave(r)) return '<span class="muted">' + DASH + "</span>";
       var t = reqTimes(r);
       var end = function (txt, changed, was) {
         if (!txt) return '<span class="muted">' + DASH + "</span>";
@@ -391,8 +355,7 @@
     }
     function rowHtml(r) {
       var open = R.open === r.request_id;
-      var dateSub = isLeave(r) && r.end_date && r.end_date !== r.work_date ? "To " + UI.dstr(r.end_date)
-                  : weekday(r.work_date) + (Number(r.shift_no) > 1 ? " · Shift " + r.shift_no : "");
+      var dateSub = weekday(r.work_date) + (Number(r.shift_no) > 1 ? " · Shift " + r.shift_no : "");
       var dur = durWord(r);
       return '<tr class="ex-row rq-row' + (open ? " ex-open" : "") + '" data-id="' + esc(r.request_id) + '" tabindex="0" aria-selected="' + open + '"' +
              ' title="' + esc([r.employee_code, r.company_code].filter(Boolean).join(" · ")) + '">' +
@@ -410,24 +373,12 @@
     /* ------------------------------ the drawer ----------------------------- */
 
     function kv(label, valueHtml) { return '<div class="ex-kv"><span>' + escHtml(label) + "</span>" + valueHtml + "</div>"; }
-    function proofHtml(r) {
-      if (r.proof_path) return '<button type="button" class="section-link rq-link" data-act="proof" data-id="' + esc(r.request_id) + '">View Proof</button>';
-      if (r.has_proof) return "<b>Sent</b>";
-      if (r.proof_seen) return "<b>Seen" + (r.proof_seen_by_name ? " · " + escHtml(r.proof_seen_by_name) : "") + "</b>";
-      if (r.leave_type === "mc") return '<b class="rq-warn">None</b>';
-      return "";
-    }
-    // the three figures at the top: In, Out, On Site for a shift; From, To, Days for leave
+    // the three figures at the top: In, Out, On Site
     function figuresHtml(r) {
       var cell = function (label, big, small) {
         return "<div><span>" + label + "</span>" + (big ? "<b>" + escHtml(big) + "</b>" : '<b class="is-none">' + DASH + "</b>") +
                (small ? "<i>" + escHtml(small) + "</i>" : "") + "</div>";
       };
-      if (isLeave(r)) {
-        return '<div class="ex-dpun">' + cell("From", UI.dstr(r.work_date), weekday(r.work_date)) +
-               cell("To", UI.dstr(r.end_date || r.work_date), weekday(r.end_date || r.work_date)) +
-               cell("Days", r.half_day ? "Half" : String(r.days == null ? "" : r.days), "") + "</div>";
-      }
       var t = reqTimes(r), change = r.type === "change_times";
       var was = function (changed, txt) { return !change ? "" : changed ? (txt ? "Was " + txt : "Changed") : "Unchanged"; };
       return '<div class="ex-dpun">' +
@@ -441,18 +392,6 @@
     // the answers this login may give on this request, as boxes of one size
     function optionsOf(r) {
       var o = [];
-      if (isLeave(r)) {
-        if (!R.canLeaveApprove) return o;
-        if (r.status === "pending") {
-          o.push({ act: "approved", label: "Approve", right: dayCount(r), sub: r.leave_type === "leave" ? "Pick The Kind" : (LEAVE_KIND[r.leave_type] || "Leave") });
-          o.push({ act: "rejected", label: "Reject", right: "", sub: "Reason Required" });
-        // an approved leave can be cancelled (no "change kind": a wrong kind is cancelled and
-        // entered again, so the trail shows both; owner, 14 Nov 2026)
-        } else if (r.status === "approved") {
-          o.push({ act: "void", label: "Cancel Leave", right: "", sub: "Reason Required" });
-        }
-        return o;
-      }
       if (!R.canEdit) return o;
       if (r.status === "pending") {
         o.push({ act: "approved", label: "Approve", right: durWord(r), sub: r.type === "missed_shift" ? "Adds The Punches" : "Sets The Times" });
@@ -463,11 +402,9 @@
       }
       return o;
     }
-    function mayAnswer(r) { return isLeave(r) ? R.canLeaveApprove : R.canEdit; }
-
     function settleHtml(r) {
       var opts = optionsOf(r);
-      if (!opts.length) return mayAnswer(r) ? "" : '<p class="ex-quiet">View Only</p>';
+      if (!opts.length) return R.canEdit ? "" : '<p class="ex-quiet">View Only</p>';
       var a = R.act && R.act.id === r.request_id ? R.act.decision : "";
       return '<p class="ex-h">Decision</p><div class="ex-opts">' + opts.map(function (o) {
         var on = a === o.act;
@@ -477,39 +414,24 @@
       }).join("") + "</div>" + (a ? confirmHtml(r) : "");
     }
 
-    // the fields of the chosen answer, under the boxes. Approving a leave asks for the kind (and,
-    // for an MC with no file, the Proof Seen tick); rejecting, undoing and cancelling ask for the reason.
+    // the fields of the chosen answer, under the boxes: a note for an approval, the reason for a
+    // rejection or an undo
     function confirmHtml(r) {
-      var c = R.act, d = c.decision, approve = d === "approved", leave = isLeave(r);
-      var go = approve ? "Approve" : d === "rejected" ? "Reject" : d === "revoke" ? "Undo Approval" : "Cancel Leave";
+      var c = R.act, d = c.decision, approve = d === "approved";
+      var go = approve ? "Approve" : d === "rejected" ? "Reject" : "Undo Approval";
       var hint = d === "revoke" ? "The request turns Rejected and what the approval wrote is withdrawn."
-               : d === "void" ? "The leave is cancelled; the worker reads the reason."
-               : !approve ? (leave ? "The worker reads the reason." : "Nothing changes on the attendance record. The worker reads the reason.")
-               : leave ? "The days are recorded as this kind of leave."
+               : !approve ? "Nothing changes on the attendance record. The worker reads the reason."
                : r.type === "missed_shift" ? "Approving adds these In and Out punches for that day."
                : "Approving sets these times for the shift; the pay figures follow them.";
-      var placeholder = approve ? "e.g. supervisor confirmed" : d === "revoke" ? "e.g. approved by mistake"
-                      : d === "void" ? "e.g. he will work that week" : "e.g. no work recorded that day";
-      var extra = "";
-      if (leave && approve) {
-        extra = '<label>Kind<select id="rq-kind"' + (c.kindInvalid ? ' aria-invalid="true"' : "") + (c.busy ? " disabled" : "") + ">" +
-                  (c.kind ? "" : '<option value="">Pick The Kind</option>') +
-                  KIND_PICK.map(function (k) {
-                    return '<option value="' + k[0] + '"' + (c.kind === k[0] ? " selected" : "") + ">" + k[1] + "</option>";
-                  }).join("") + "</select></label>";
-        if (c.kind === "mc" && !r.has_proof && !r.proof_seen) {
-          extra += '<label class="rq-tick"><input type="checkbox" id="rq-proof"' + (c.proofSeen ? " checked" : "") +
-                   (c.busy ? " disabled" : "") + "> Proof Seen</label>";
-        }
-      }
-      return '<div class="ex-confirm rq-confirm" role="group" aria-label="Confirm">' + extra +
+      var placeholder = approve ? "e.g. supervisor confirmed" : d === "revoke" ? "e.g. approved by mistake" : "e.g. no work recorded that day";
+      return '<div class="ex-confirm rq-confirm" role="group" aria-label="Confirm">' +
           "<label>" + (approve ? "Note (optional)" : "Reason (required)") +
             '<input type="text" id="rq-note" maxlength="500" autocomplete="off" value="' + esc(c.note) + '"' +
             (c.invalid ? ' aria-invalid="true"' : "") + (c.busy ? " disabled" : "") +
             ' placeholder="' + esc(placeholder) + '"></label>' +
           '<button type="button" class="btn btn-primary" data-act="confirm" title="' + esc(hint) + '"' +
             (c.busy ? " disabled" : "") + ">" + (c.busy ? "Saving…" : escHtml(go)) + "</button>" +
-          '<button type="button" class="btn" data-act="cancel"' + (c.busy ? " disabled" : "") + ">" + (d === "void" ? "Close" : "Cancel") + "</button>" +
+          '<button type="button" class="btn" data-act="cancel"' + (c.busy ? " disabled" : "") + ">Cancel</button>" +
           '<div class="ex-confirm-err rq-confirm-err" role="alert">' + escHtml(c.err || "") + "</div>" +
         "</div>";
     }
@@ -580,11 +502,9 @@
     }
 
     function drawerHtml(r) {
-      var leave = isLeave(r), reviewed = r.status !== "pending";
+      var reviewed = r.status !== "pending";
       var settle = settleHtml(r);
-      var day = leave ? dayWords(r.work_date) + (r.end_date && r.end_date !== r.work_date ? " to " + dayWords(r.end_date) : "")
-                      : dayWords(r.work_date) + (Number(r.shift_no) > 1 ? " · Shift " + r.shift_no : "");
-      var proof = leave ? proofHtml(r) : "";
+      var day = dayWords(r.work_date) + (Number(r.shift_no) > 1 ? " · Shift " + r.shift_no : "");
       return '<div class="ex-panel">' +
         '<div class="ex-dh"><h2>' + escHtml(r.full_name || DASH) + "</h2>" +
           '<button type="button" class="ex-dx" data-drawer-close aria-label="Close">&times;</button></div>' +
@@ -594,9 +514,6 @@
           '<p class="ex-dday">' + escHtml(day) + "</p>" +
           figuresHtml(r) +
           (r.created_at ? kv("Asked On", "<b>" + escHtml(Dash.klDateTime(r.created_at)) + "</b>") : "") +
-          (leave && r.requested_type && r.requested_type !== r.leave_type ? kv("Asked As", "<b>" + escHtml(LEAVE_KIND[r.requested_type] || UI.label(r.requested_type)) + "</b>") : "") +
-          (r.source === "office" ? kv("Entered By", "<b>Office</b>") : "") +
-          (proof ? kv("Proof", proof) : "") +
           (r.outside_dates ? kv("Period", "<b>Outside These Dates</b>") : "") +
           '<div class="ex-kv ex-kv-note"><span>Worker’s Reason</span>' +
             (r.reason ? "<p>" + escHtml(r.reason) + "</p>" : '<p class="is-none">None Given</p>') + "</div>" +
@@ -609,7 +526,7 @@
         "</div>" : "") +
         (settle ? '<div class="ex-dsec">' + settle + "</div>" : "") +
         (hasCrew(r) ? '<div class="ex-dsec">' + crewHtml(r) + "</div>" : "") +
-        (!leave && r.staff_id && r.work_date ? '<div class="ex-dsec ex-dfoot"><a class="section-link" href="' + esc(dayHref(r)) + '">Open The Day</a></div>' : "") +
+        (r.staff_id && r.work_date ? '<div class="ex-dsec ex-dfoot"><a class="section-link" href="' + esc(dayHref(r)) + '">Open The Day</a></div>' : "") +
       "</div>";
     }
     function renderDrawer() {
@@ -698,7 +615,6 @@
       } else if (R.loadErr) {
         h = UI.errorBanner(R.loadErr);
       }
-      if (R.leaveErr) h += '<div class="banner banner-red">Leave requests could not be read: ' + escHtml(R.leaveErr) + "</div>";
       if (R.err) h += '<div class="banner banner-red">' + escHtml(R.err) + "</div>";
       if (R.ok) {
         h += '<div class="banner banner-green">' + escHtml(R.ok) +
@@ -828,41 +744,13 @@
           r.outside_dates = true; R.rows.push(r);
         });
       } catch (e2) { /* the dated list stands */ }
-      // leave requests (DB 0134) join the same list: those touching the dates, plus every pending
-      // one whatever its dates. A login without leave.view, or a database without 0134, simply
-      // shows none.
-      R.leaveErr = "";
-      if (R.canLeave) {
-        // leave is asked for coming days: while To still stands at today, it means "up to now
-        // and whatever is booked ahead" for the leave rows
-        var lvTo = to && to !== Dash.todayKL() ? to : null;
-        try {
-          var lv = await Promise.all([
-            Dash.getLeaveList({ from: from, to: lvTo }),
-            Dash.getLeaveList({ status: "pending" })
-          ]);
-          if (my !== loadSeq) return;
-          var have = {};
-          (lv[0] || []).concat((lv[1] || []).map(function (l) { l._pendingAny = true; return l; })).forEach(function (l) {
-            if (have[l.request_id]) return;
-            have[l.request_id] = true;
-            if (R.project && l.project_id !== R.project) return;
-            var row = leaveRow(l);
-            if (l._pendingAny && ((from && l.end_date < from) || (lvTo && l.start_date > lvTo))) row.outside_dates = true;
-            R.rows.push(row);
-          });
-        } catch (e3) {
-          if (my !== loadSeq) return;
-          if (!isMissingFunction(e3)) R.leaveErr = (e3 && e3.message) || String(e3);
-        }
-      }
       // newest ask first
       R.rows.sort(function (a, b) { return String(b.created_at || "").localeCompare(String(a.created_at || "")); });
       // an answered request leaves the list on screen: its drawer goes with it
       if (R.open && !visibleRows().some(function (r) { return r.request_id === R.open; })) { R.open = null; R.act = null; }
       if (R.act) {
         var still = byId(R.act.id);
-        var want = R.act.decision === "revoke" || R.act.decision === "void" ? ["approved"] : ["pending"];
+        var want = R.act.decision === "revoke" ? ["approved"] : ["pending"];
         if (!still || want.indexOf(still.status) === -1) R.act = null;
       }
       fillSites();
@@ -896,15 +784,12 @@
         R.act = null;                    // pressing the same box again closes it
       } else {
         var keep = R.act && R.act.id === id ? R.act.note : "";
-        R.act = { id: id, decision: decision, note: keep, err: "", busy: false, invalid: false,
-                  // a leave request: the kind starts empty when the worker asked for plain Leave
-                  kind: isLeave(row) && row.leave_type !== "leave" ? row.leave_type : "",
-                  kindInvalid: false, proofSeen: false };
+        R.act = { id: id, decision: decision, note: keep, err: "", busy: false, invalid: false };
       }
       R.open = id;
       R.ok = ""; R.err = "";
       renderBanner(); renderRows();
-      if (R.act) focusField(R.act.decision === "approved" && isLeave(row) && !R.act.kind ? "#rq-kind" : "#rq-note");
+      if (R.act) focusNote();
     }
 
     async function submitConfirm() {
@@ -914,7 +799,6 @@
       var revoke = c.decision === "revoke";
       var row = byId(c.id);
       if (!row) { R.act = null; renderRows(); return; }
-      if (isLeave(row)) { await submitLeave(c, row, note); return; }
       if ((c.decision === "rejected" || revoke) && !note) {
         c.invalid = true;
         c.err = revoke ? "Write why the approval is withdrawn — it is required to undo an approval."
@@ -956,91 +840,22 @@
       await load(true);
     }
 
-    // approve (with the kind) / reject / cancel a leave request
-    async function submitLeave(c, row, note) {
-      var approve = c.decision === "approved", cancel = c.decision === "void";
-      if (!approve && !note) {
-        c.invalid = true;
-        c.err = cancel ? "Write why the leave is cancelled — the worker reads it."
-                       : "Write a short reason — the worker reads it.";
-        renderRows(); focusNote();
-        return;
-      }
-      if (approve && !c.kind) {
-        c.kindInvalid = true; c.err = "Pick the kind of leave.";
-        renderRows();
-        return;
-      }
-      var needsTick = approve && c.kind === "mc" && !row.has_proof && !row.proof_seen;
-      if (needsTick && !c.proofSeen) {
-        c.err = "An MC needs its proof — tick Proof Seen if the slip was shown to you.";
-        renderRows();
-        return;
-      }
-      c.busy = true; c.err = ""; c.invalid = false; c.kindInvalid = false;
-      renderRows();
-
-      var res;
-      try {
-        if (needsTick) {
-          var seen = await Dash.setLeaveProofSeen(c.id, true);
-          if (seen && seen.ok === false) throw new Error(seen.message || seen.code);
-        }
-        res = approve ? await Dash.approveLeave(c.id, c.kind, note || null)
-            : cancel  ? await Dash.cancelLeave(c.id, note)
-                      : await Dash.rejectLeave(c.id, note);
-      } catch (e) {
-        c.busy = false;
-        c.err = (e && e.message) || String(e);
-        renderRows(); focusNote();
-        return;
-      }
-      c.busy = false;
-      if (!res || res.ok === false) {
-        var msg = (res && (res.message || res.code)) || "The server did not answer.";
-        if (res && (res.code === "already_reviewed" || res.code === "not_found" || res.code === "not_cancellable")) {
-          R.act = null; R.err = msg; R.ok = "";
-          await load(true);
-          return;
-        }
-        c.err = msg;
-        renderRows(); focusNote();
-        return;
-      }
-      R.act = null; R.err = "";
-      R.ok = res.message || (approve ? "Leave approved." : cancel ? "Leave cancelled." : "Leave rejected.");
-      await load(true);
-    }
-
-    // the proof opens in a new tab through a five-minute link; the tab is opened first, in the
-    // click itself, so the browser does not block it
-    async function openProof(id) {
-      var row = byId(id);
-      if (!row || !row.proof_path) return;
-      var w = window.open("", "_blank");
-      try {
-        var url = await Dash.leaveProofUrl(row.proof_path);
-        if (w) w.location = url; else window.location = url;
-      } catch (e) {
-        if (w) w.close();
-        R.err = "The proof could not be opened: " + ((e && e.message) || String(e)); R.ok = "";
-        renderBanner();
-      }
-    }
-
     /* -------------------------------- boot --------------------------------- */
 
     window.onShellReady = async function () {
       try {
         R.canEdit = Dash.can("attendance.edit");
-        R.canLeave = Dash.can("leave.view");
-        R.canLeaveApprove = R.canLeave && Dash.can("leave.approve");
         var today = Dash.todayKL();
         R.to = today;
         R.from = addDays(today, -30);                  // the last 31 days, today included
 
-        // deep links: requests.html?status=all&kind=leave&project=<uuid>&from=...&to=...
+        // deep links: requests.html?status=all&kind=missed_shift&project=<uuid>&from=...&to=...
         var p = new URLSearchParams(location.search);
+        // leave is answered on the Leave page now (owner, 6 Dec 2026): an old link is sent on
+        if (p.get("kind") === "leave") {
+          location.replace("leave.html?status=pending" + (p.get("demo") === "1" ? "&demo=1" : ""));
+          return;
+        }
         var st = p.get("status");
         if (st && (st === "all" || STATUSES.indexOf(st) !== -1)) R.status = st;
         if (p.get("project")) R.project = p.get("project");
@@ -1051,11 +866,11 @@
         if (R.from > R.to) R.from = R.to;
 
         var fFrom = document.getElementById("f-from"), fTo = document.getElementById("f-to");
-        fFrom.max = today;                              // To may be ahead: leave is asked for coming days
+        fFrom.max = today; fTo.max = today;
         document.getElementById("f-company").value = R.company;
         syncControls();
 
-        if (!R.canEdit && !R.canLeaveApprove) {
+        if (!R.canEdit) {
           document.getElementById("rq-sub").insertAdjacentHTML("beforeend",
             ' <span class="muted">View only — approving and rejecting needs the Attendance edit permission.</span>');
         }
@@ -1159,8 +974,7 @@
           var b = ev.target.closest("button[data-act]");
           if (b && !b.disabled) {
             var act = b.getAttribute("data-act");
-            if (act === "approved" || act === "rejected" || act === "revoke" || act === "void") openAct(b.getAttribute("data-id"), act);
-            else if (act === "proof") openProof(b.getAttribute("data-id"));
+            if (act === "approved" || act === "rejected" || act === "revoke") openAct(b.getAttribute("data-id"), act);
             else if (act === "cancel") { if (R.act && !R.act.busy) { R.act = null; renderRows(); } }
             else if (act === "confirm") submitConfirm();
             return;
@@ -1178,18 +992,6 @@
             ev.target.removeAttribute("aria-invalid");
             var errEl = document.querySelector(".ex-confirm-err");
             if (errEl) errEl.textContent = "";             // the "required" line no longer applies
-          }
-        });
-        zone.addEventListener("change", function (ev) {
-          if (!R.act) return;
-          if (ev.target.id === "rq-kind") {
-            R.act.kind = ev.target.value; R.act.kindInvalid = false; R.act.err = "";
-            renderRows();                                // an MC shows the Proof Seen tick
-            focusField("#rq-kind");
-          } else if (ev.target.id === "rq-proof") {
-            R.act.proofSeen = ev.target.checked; R.act.err = "";
-            var errEl = document.querySelector(".ex-confirm-err");
-            if (errEl) errEl.textContent = "";
           }
         });
         zone.addEventListener("keydown", function (ev) {

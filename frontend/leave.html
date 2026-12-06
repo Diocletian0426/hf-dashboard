@@ -44,6 +44,8 @@
     .dr-err { grid-column: 1 / -1; color: var(--danger-ink); font-size: var(--fs-sm); white-space: pre-wrap; }
     .dr-err:empty { display: none; }
     .dr-what { grid-column: 1 / -1; margin: 0; font-size: var(--fs-md); color: var(--ink); }
+    .dr-read { font-weight: 400; font-size: 13.5px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .lv-acts .btn.lv-approve { color: var(--ok-ink); }
     @media (max-width: 760px) { .lv-drawer { width: 100vw; border-radius: 0; } }
   </style>
 </head>
@@ -54,20 +56,21 @@
   <main id="main">
     <!-- ============================ LEAVE (office) ==========================
          The leave register: who is on leave and when (DB 0134).
-         A worker asks for Leave or MC on the punch app; the office approves
-         on the Requests page, where it also decides the kind. This page lists
-         every request touching the dates on screen, lets the office ENTER
-         leave for a worker (Add Leave) and CANCEL a pending or approved one.
+         A worker asks for Leave or MC on the punch app; the office ANSWERS IT
+         HERE (owner, 6 Dec 2026: it used to be answered on the Requests page):
+         Approve, where the office also decides the kind, or Reject. This page
+         lists every request touching the dates on screen, opens on Pending
+         when something waits, lets the office ENTER leave for a worker
+         (Add Leave) and CANCEL an approved one.
          There is no balance and no entitlement (owner, 14 Nov 2026).
          Opening needs leave.view; Add Leave needs leave.create (+ leave.approve
-         to enter it approved); Cancel needs leave.approve. The database
+         to enter it approved); Approve, Reject and Cancel need leave.approve. The database
          re-checks all of it. -->
     <div class="lv-head">
       <h1>Leave</h1>
       <button type="button" class="btn btn-primary" id="btn-add" hidden>Add Leave</button>
     </div>
-    <p class="page-caption">Who is on leave and when. Requests are answered on the
-      <a href="requests.html?kind=leave" id="lnk-requests">Requests</a> page.</p>
+    <p class="page-caption">Who is on leave and when. Leave and MC requests are answered here.</p>
 
     <div id="error"></div>
 
@@ -129,7 +132,8 @@
       rows: [], roster: [], loading: true, loadErr: "",
       canCreate: false, canApprove: false,
       status: "approved", kind: "", company: "", from: "", to: "", q: "",
-      panel: null,            // { mode: 'add' | 'cancel', ... } — the side panel
+      panel: null,            // { mode: 'add' | 'cancel' | 'approve' | 'reject', ... } — the side panel
+      auto: true,             // the first load opens on Pending when something waits (no status in the address)
       ok: "", err: ""
     };
 
@@ -184,10 +188,11 @@
     }
     function actsCell(r) {
       var h = "";
-      if (r.status === "pending") {
-        h += '<a class="btn" href="requests.html?kind=leave&status=pending' + (L.demo ? "&demo=1" : "") + '">Review</a>';
+      if (L.canApprove && r.status === "pending") {
+        h += '<button type="button" class="btn lv-approve" data-act="approve" data-id="' + esc(r.request_id) + '">Approve</button>' +
+             '<button type="button" class="btn" data-act="reject" data-id="' + esc(r.request_id) + '">Reject</button>';
       }
-      if (L.canApprove && (r.status === "pending" || r.status === "approved")) {
+      if (L.canApprove && r.status === "approved") {
         h += '<button type="button" class="btn" data-act="cancel" data-id="' + esc(r.request_id) + '">Cancel</button>';
       }
       return '<td><div class="lv-acts">' + h + "</div></td>";
@@ -280,6 +285,10 @@
           return String(b.start_date).localeCompare(String(a.start_date)) || String(a.full_name).localeCompare(String(b.full_name));
         });
         L.loadErr = "";
+        if (L.auto) {
+          L.auto = false;
+          if (L.canApprove && L.rows.some(function (r) { return r.status === "pending"; })) L.status = "pending";
+        }
       } catch (e) {
         if (my !== loadSeq) return;
         L.rows = [];
@@ -287,6 +296,12 @@
       }
       L.loading = false;
       render();
+      // the Leave tab's count follows the list (an answer just given is taken off at once)
+      var badge = document.getElementById("att-n-leave");
+      if (badge && L.canApprove && !L.loadErr) {
+        var waiting = L.rows.filter(function (r) { return r.status === "pending"; }).length;
+        badge.textContent = String(waiting); badge.hidden = !waiting;
+      }
     }
 
     /* ----------------------------- the side panel -------------------------- */
@@ -337,10 +352,32 @@
       "</div>";
     }
 
+    // Approve (with the kind; an MC with no file asks for the Proof Seen tick) or Reject (with the reason)
+    function needsTick(r, kind) { return kind === "mc" && !!r && !(r.has_proof || r.proof_path) && !r.proof_seen; }
+    function answerPanelHtml() {
+      var p = L.panel, r = byId(p.id) || {}, approve = p.mode === "approve";
+      var days = r.half_day ? "Half Day" : (Number(r.days) === 1 ? "1 Day" : (r.days == null ? "" : r.days + " Days"));
+      return panelTop(approve ? "Approve Leave" : "Reject Leave") + '<div class="dr-form">' +
+        '<p class="dr-what"><b>' + escHtml(r.full_name || "") + "</b> · " + escHtml(r.leave_type === "leave" ? "Leave" : (KIND[r.leave_type] || "")) + " · " +
+          escHtml(UI.dstr(r.start_date)) + (r.end_date !== r.start_date ? " to " + escHtml(UI.dstr(r.end_date)) : "") + (days ? " · " + escHtml(days) : "") + "</p>" +
+        (r.reason ? '<label class="wide">Worker’s Reason<span class="dr-read">' + escHtml(r.reason) + "</span></label>" : "") +
+        (approve ? '<label class="wide">Kind<select id="p-kind"' + (p.bad === "kind" ? ' aria-invalid="true"' : "") + ">" +
+            (p.kind ? "" : '<option value="">Pick The Kind</option>') + KIND_PICK.map(function (k) {
+              return '<option value="' + k[0] + '"' + (p.kind === k[0] ? " selected" : "") + ">" + k[1] + "</option>";
+            }).join("") + "</select></label>" : "") +
+        (approve && needsTick(r, p.kind) ? '<label class="check wide"><input type="checkbox" id="p-proof"' + (p.proofSeen ? " checked" : "") + "> Proof Seen</label>" : "") +
+        '<label class="wide">' + (approve ? "Note (optional)" : "Reason") + '<input type="text" id="p-note" maxlength="500" autocomplete="off" value="' + esc(p.note) + '"' +
+          (p.bad === "note" ? ' aria-invalid="true"' : "") + "></label>" +
+        '<div class="dr-err" role="alert">' + escHtml(p.err || "") + "</div>" +
+        '<div class="acts"><button type="button" class="btn ' + (approve ? "btn-primary" : "btn-danger") + '" data-act="save"' + (p.busy ? " disabled" : "") + ">" +
+          (p.busy ? "Saving…" : approve ? "Approve" : "Reject") + '</button><button type="button" class="btn" data-act="close"' + (p.busy ? " disabled" : "") + ">Cancel</button></div>" +
+      "</div>";
+    }
+
     function renderPanel(focusId) {
       var el = document.getElementById("lv-drawer");
       if (!L.panel) { el.hidden = true; return; }
-      el.innerHTML = L.panel.mode === "add" ? addPanelHtml() : cancelPanelHtml();
+      el.innerHTML = L.panel.mode === "add" ? addPanelHtml() : L.panel.mode === "cancel" ? cancelPanelHtml() : answerPanelHtml();
       el.hidden = false;
       var f = focusId && document.getElementById(focusId);
       if (f) f.focus();
@@ -355,8 +392,11 @@
       if (p.mode === "add") {
         p.worker = v("a-worker"); p.kind = v("a-kind") || p.kind; p.start = v("a-start"); p.end = v("a-end");
         p.reason = v("a-reason"); p.half = c("a-half", p.half); p.approve = c("a-approve", p.approve); p.proofSeen = c("a-proof", p.proofSeen);
-      } else {
+      } else if (p.mode === "cancel") {
         p.note = v("c-note");
+      } else {
+        p.note = v("p-note"); p.proofSeen = c("p-proof", p.proofSeen);
+        if (p.mode === "approve") p.kind = v("p-kind");
       }
     }
 
@@ -371,6 +411,15 @@
       L.panel = { mode: "cancel", id: id, note: "", err: "", bad: "", busy: false };
       L.ok = ""; L.err = ""; renderBanner();
       renderPanel("c-note");
+    }
+
+    function openAnswer(id, mode) {
+      var r = byId(id);
+      if (!r) return;
+      // the kind starts empty when the worker asked for plain Leave
+      L.panel = { mode: mode, id: id, kind: r.leave_type !== "leave" ? r.leave_type : "", note: "", proofSeen: false, err: "", bad: "", busy: false };
+      L.ok = ""; L.err = ""; renderBanner();
+      renderPanel(mode === "approve" && !L.panel.kind ? "p-kind" : "p-note");
     }
 
     async function savePanel() {
@@ -388,9 +437,23 @@
           return Dash.addLeave({ staffId: w.staff_id, type: p.kind, start: p.start, end: p.end,
                                  halfDay: p.half && p.start === p.end, reason: p.reason.trim(), approve: p.approve, proofSeen: p.proofSeen });
         };
-      } else {
+      } else if (p.mode === "cancel") {
         if (!p.note.trim()) { p.bad = "note"; p.err = "Write why the leave is cancelled."; renderPanel("c-note"); return; }
         call = function () { return Dash.cancelLeave(p.id, p.note.trim()); };
+      } else if (p.mode === "approve") {
+        if (!p.kind) { p.bad = "kind"; p.err = "Pick the kind of leave."; renderPanel("p-kind"); return; }
+        var tick = needsTick(byId(p.id), p.kind);
+        if (tick && !p.proofSeen) { p.err = "An MC needs its proof — tick Proof Seen if the slip was shown to you."; renderPanel(); return; }
+        call = async function () {
+          if (tick) {
+            var seen = await Dash.setLeaveProofSeen(p.id, true);
+            if (seen && seen.ok === false) return seen;
+          }
+          return Dash.approveLeave(p.id, p.kind, p.note.trim() || null);
+        };
+      } else {
+        if (!p.note.trim()) { p.bad = "note"; p.err = "Write a short reason — the worker reads it."; renderPanel("p-note"); return; }
+        call = function () { return Dash.rejectLeave(p.id, p.note.trim()); };
       }
       p.busy = true; renderPanel();
       var res;
@@ -399,13 +462,19 @@
       p.busy = false;
       if (!res || res.ok === false) {
         p.err = (res && (res.message || res.code)) || "The server did not answer.";
+        // the request moved on under us (answered by someone else): say so up top, show where it is now
+        if (res && (p.mode === "approve" || p.mode === "reject") && (res.code === "already_reviewed" || res.code === "not_found")) {
+          L.panel = null; renderPanel(); L.err = p.err; L.ok = ""; await load(true);
+          return;
+        }
         renderPanel();
         return;
       }
       L.panel = null; renderPanel();
       L.ok = res.message || "Saved."; L.err = "";
-      // a new entry may fall outside the status on screen: show it
-      if (res.status && res.status !== L.status && L.status !== "all") L.status = res.status;
+      // a new entry may fall outside the status on screen: show it. An answer keeps the list where it
+      // is, so the next pending request is the next row.
+      if ((p.mode === "add" || p.mode === "cancel") && res.status && res.status !== L.status && L.status !== "all") L.status = res.status;
       await load(true);
     }
 
@@ -436,10 +505,9 @@
         L.to = addDays(today, 60);
         if (/^\d{4}-\d{2}-\d{2}$/.test(q.get("from") || "")) L.from = q.get("from");
         if (/^\d{4}-\d{2}-\d{2}$/.test(q.get("to") || "")) L.to = q.get("to");
-        if (["approved", "pending", "rejected", "cancelled", "all"].indexOf(q.get("status")) !== -1) L.status = q.get("status");
+        if (["approved", "pending", "rejected", "cancelled", "all"].indexOf(q.get("status")) !== -1) { L.status = q.get("status"); L.auto = false; }
         var fFrom = document.getElementById("f-from"), fTo = document.getElementById("f-to");
         fFrom.value = L.from; fTo.value = L.to;
-        if (L.demo) document.getElementById("lnk-requests").href += "&demo=1";
         document.getElementById("btn-add").hidden = !L.canCreate;
         renderHead();
 
@@ -482,6 +550,7 @@
           if (!b) return;
           var act = b.getAttribute("data-act"), id = b.getAttribute("data-id");
           if (act === "cancel") openCancel(id);
+          else if (act === "approve" || act === "reject") openAnswer(id, act);
           else if (act === "proof") openProof(id);
         });
 
@@ -493,7 +562,9 @@
           else if (b.getAttribute("data-act") === "save") savePanel();
         });
         drawer.addEventListener("change", function (ev) {
-          if (!L.panel || L.panel.mode !== "add") return;
+          if (!L.panel) return;
+          if (L.panel.mode === "approve" && ev.target.id === "p-kind") { readPanel(); L.panel.err = ""; L.panel.bad = ""; renderPanel("p-kind"); return; }
+          if (L.panel.mode !== "add") return;
           if (["a-kind", "a-start", "a-end", "a-approve"].indexOf(ev.target.id) === -1) return;
           readPanel();                                  // Half Day and Proof Seen depend on these
           renderPanel(ev.target.id);

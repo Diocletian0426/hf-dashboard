@@ -33,7 +33,8 @@
   if (params.get("demo") !== "1") return;                        // self-gate
 
   var VIEW_ONLY = params.get("viewonly") === "1";
-  var PERMS = ["attendance.view"].concat(VIEW_ONLY ? [] : ["attendance.edit"]);
+  // leave.* only so the Leave tab shows beside this page, as it does for the office (leave is answered there)
+  var PERMS = ["attendance.view", "leave.view"].concat(VIEW_ONLY ? [] : ["attendance.edit", "leave.create", "leave.approve", "leave.manage"]);
 
   var SITES = [
     { id: "demo-site-1", code: "HF-SGR-004",  name: "UMECH - RAWANG (DEMO)" },

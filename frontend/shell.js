@@ -305,7 +305,8 @@
       h += tab("month", "attendance.html" + attQuery("view=month"), "Month");
     }
     if (settleHref) h += tab("settle", settleHref + attQuery(), "To Settle", '<b class="att-n" id="att-n-settle" hidden></b>');
-    if (can["leave.html"]) h += tab("leave", "leave.html" + attQuery(), "Leave");
+    // Leave carries its own count: leave and MC requests are answered on the Leave page (owner, 6 Dec 2026)
+    if (can["leave.html"]) h += tab("leave", "leave.html" + attQuery(), "Leave", '<b class="att-n" id="att-n-leave" hidden></b>');
     // Under To Settle, ONE row (owner, 4 Dec 2026: he preferred the earlier, simpler form):
     //     Requests (n) | Exceptions (n) | Completed
     // Requests and Exceptions stay two lists; Completed = what the office decided (DB 0146).
@@ -331,7 +332,7 @@
     // ?demo=1: a demo page answers only its OWN reads with invented rows, so only
     // those are asked; any other read would go to the real database
     var demo = new URLSearchParams(window.location.search).get("demo") === "1";
-    var DEMO_READS = { "attendance.html": "exc", "requests.html": "req leave", "exceptions.html": "exc", "leave.html": "leave" };
+    var DEMO_READS = { "attendance.html": "exc", "requests.html": "req", "exceptions.html": "exc", "leave.html": "leave" };
     function may(kind) { return !demo || (" " + (DEMO_READS[page] || "") + " ").indexOf(" " + kind + " ") !== -1; }
     function put(id, n) {
       var el = document.getElementById(id);
@@ -347,8 +348,8 @@
             return rows.filter(function (x) { return !x.status || x.status === "pending"; }).length;
           }).catch(function () { return null; })
         : Promise.resolve(null),
-      // the leave requests still waiting (they are answered on the Requests page)
-      (may("leave") && allowed("requests.html", acc) && Dash.can("leave.view") && typeof Dash.getLeaveList === "function")
+      // the leave requests still waiting: counted on the Leave tab, where they are answered, for a login that may answer
+      (may("leave") && allowed("leave.html", acc) && Dash.can("leave.approve") && typeof Dash.getLeaveList === "function")
         ? Dash.getLeaveList({ status: "pending" }).then(function (r) { return (r || []).length; }).catch(function () { return null; })
         : Promise.resolve(null),
       // the days the system could not price
@@ -361,11 +362,12 @@
         : Promise.resolve(null)
     ];
     Promise.all(jobs).then(function (n) {
-      var req = (n[0] === null && n[1] === null) ? null : (n[0] || 0) + (n[1] || 0);
+      var req = n[0];
       var exc = n[2] ? n[2].pending : null, total = (req === null && exc === null) ? null : (req || 0) + (exc || 0);
       put("att-n-req", req);
       put("att-n-exc", exc);
       put("att-n-settle", total);
+      put("att-n-leave", n[1]);
     });
   }
 
