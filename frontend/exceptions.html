@@ -508,8 +508,12 @@
     }
     // the duration: the figure alone on its line, so every figure ends on the same edge; a shift
     // with no punch-out says Elapsed UNDER the figure, not beside it (owner, 6 Dec 2026)
+    // A MISSING PUNCH-OUT HAS NO DURATION (owner, 6 Dec 2026): he went home and forgot to tap out,
+    // so the hours since his punch-in are not time on site and only grow with the clock. A dash.
+    // A shift STILL RUNNING is different: he may well be at work, so its time so far is shown.
     function durHtml(r) {
-      return '<div class="ex-durv">' + escHtml(hoursText(r.hours)) + (r.out_at ? "" : '<span class="ex-sub">Elapsed</span>') + "</div>";
+      if (!r.out_at && r.kind === "missed") return '<div class="ex-durv"><span class="muted" title="No punch-out, so there is no duration yet.">—</span></div>';
+      return '<div class="ex-durv">' + escHtml(hoursText(r.hours)) + (r.out_at ? "" : '<span class="ex-sub">So Far</span>') + "</div>";
     }
     function rowHtml(r) {
       var key = rowKey(r), open = X.open === key;
@@ -787,8 +791,9 @@
     function confirmHtml(r) {
       var c = X.act, act = c.act;
       var who = escHtml(whoWords(r)), when = escHtml(dayWords(r) + shiftWords(r));
-      var span = escHtml(Dash.klTime(r.in_at) + " to " + (r.out_at ? timeWord(r.out_at, r.work_date) : "open") +
-                         " (" + hoursText(r.hours) + ")");
+      // a missing punch-out has no duration to quote (owner, 6 Dec 2026)
+      var span = escHtml(Dash.klTime(r.in_at) + " to " + (r.out_at ? timeWord(r.out_at, r.work_date) : r.kind === "missed" ? "no punch-out" : "open") +
+                         (!r.out_at && r.kind === "missed" ? "" : " (" + hoursText(r.hours) + ")"));
       var what, hint, label, placeholder, required = false, go, reasons = null;
       if (act === "accept") {
         what = "Accept <b>" + who + "</b>’s shift on " + when + " as punched — " + span + "?";
