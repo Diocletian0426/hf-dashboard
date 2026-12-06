@@ -119,6 +119,16 @@
     .ex-confirm-err { flex: 1 1 100%; color: var(--danger-ink); font-size: var(--fs-sm); white-space: pre-wrap; }
     .ex-confirm-err:empty { display: none; }
     .ex-next { margin-left: 10px; }
+    /* Compare With Crew, in a Missed Shift request: the same site, the same day, everyone's punches */
+    .ex-crew-head { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--ink-2); }
+    .ex-crew-head b { color: var(--ink); }
+    .ex-crew { overflow-x: auto; }
+    table.ex-crew-tbl { width: 100%; font-size: 13px; border-collapse: collapse; }
+    table.ex-crew-tbl th { font-size: 11.5px; color: var(--ink-3); background: transparent; text-align: left; font-weight: 600; }
+    table.ex-crew-tbl th, table.ex-crew-tbl td { padding: 5px 6px; border-bottom: 1px solid var(--line); position: static; }
+    table.ex-crew-tbl td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    table.ex-crew-tbl tr.ex-me > td { background: var(--brand-soft); font-weight: 600; }
+    table.ex-crew-tbl .ex-tagw { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--ink-3); }
     @media (max-width: 760px) {
       .ex-drawer { width: 100vw; border-left: 0; padding: 14px 14px 24px; }
       .ex-chev { display: none; }
@@ -149,7 +159,9 @@
              (Pending first) and the rest sit in the Filters box.
            - a row opens a drawer on the right: the facts as labels and
              figures, the worker's reason, and the answer as boxes of one size
-             (the chosen one lit, its fields open underneath).
+             (the chosen one lit, its fields open underneath). A Missed Shift
+             request also shows Compare With Crew: who punched at that site
+             that day, and when they finished.
          Duration is plain time between the two times asked (time on site, not
          pay); the pay figures are the database's alone. -->
     <div class="page-eyebrow">Attendance</div>
@@ -250,7 +262,8 @@
       open: null,             // the request whose drawer is open (one at a time)
       openIndex: 0,
       act: null,              // { id, decision, note, err, busy, invalid, kind, kindInvalid, proofSeen }: the answer being given
-      ok: "", err: ""         // the result banner of the last answer
+      ok: "", err: "",        // the result banner of the last answer
+      crewCache: {}           // "date|projectId" -> rows | { err }: the crew of a Missed Shift request's site and day
     };
 
     /* ---------------------------- small helpers ---------------------------- */
@@ -501,6 +514,65 @@
         "</div>";
     }
 
+    // COMPARE WITH CREW (owner, 6 Dec 2026), in a Missed Shift request: everyone who punched at the
+    // request's site on that day (get_daily_shifts, the same read as on the Exceptions page). Did the
+    // crew work that day, and when did they finish? Read only: nothing is answered from this table.
+    function crewKey(r) { return String(r.work_date).slice(0, 10) + "|" + r.project_id; }
+    function hasCrew(r) { return r.type === "missed_shift"; }
+    function crewHtml(r) {
+      var inner;
+      if (!r.project_id) {
+        inner = '<p class="ex-quiet">No Site, No Crew</p>';
+      } else {
+        var got = R.crewCache[crewKey(r)], date = String(r.work_date).slice(0, 10);
+        if (!got) {
+          inner = '<p class="ex-crew-head">Loading the crew\u2026</p>';
+        } else if (got.err) {
+          inner = '<p class="ex-crew-head" style="color:var(--danger-ink)">Could not load the crew: ' + escHtml(got.err) + "</p>";
+        } else {
+          var rows = got.slice().sort(function (a, b) {
+            var am = a.staff_id === r.staff_id ? 0 : 1, bm = b.staff_id === r.staff_id ? 0 : 1;
+            if (am !== bm) return am - bm;
+            var ao = a.last_out_at || "", bo = b.last_out_at || "";
+            if (ao !== bo) return ao < bo ? -1 : 1;
+            return String(a.full_name || "").localeCompare(String(b.full_name || ""));
+          });
+          var others = rows.filter(function (w) { return w.staff_id !== r.staff_id; }).length;
+          inner = '<p class="ex-crew-head"><b>' + escHtml(r.project_name || DASH) + "</b> \u00b7 " +
+                  (others < 1 ? "Nobody Punched" : others + (others === 1 ? " Worker Punched" : " Workers Punched")) + "</p>";
+          var tw = function (ts) {      // a time on the work day; the date too when it fell on another day
+            if (!ts) return "";
+            return new Date(new Date(ts).getTime() + 8 * 3600000).toISOString().slice(0, 10) === date ? Dash.klTime(ts) : Dash.klDateTime(ts);
+          };
+          if (rows.length) {
+            inner += '<table class="ex-crew-tbl"><thead><tr><th>Worker</th><th>In</th><th>Out</th><th>On Site</th></tr></thead><tbody>' +
+              rows.map(function (w) {
+                var missed = (w.shifts || []).some(function (x) { return x && x.missed; });
+                var out = w.open_shift && !w.last_out_at ? '<span class="muted">Still Open</span>' : escHtml(tw(w.last_out_at));
+                var tags = [missed ? "Missing Punch-Out" : "", w.flexible_hours ? "Flexible Hours" : "", w.has_correction ? "Corrected" : "",
+                            Number(w.shift_count) > 1 ? w.shift_count + " Shifts" : ""].filter(Boolean).join(" \u00b7 ");
+                return '<tr class="' + (w.staff_id === r.staff_id ? "ex-me" : "") + '"><td>' + escHtml(w.full_name || DASH) +
+                       (tags ? '<span class="ex-tagw">' + escHtml(tags) + "</span>" : "") + "</td><td>" + escHtml(tw(w.first_in_at)) + "</td><td>" + out + "</td><td>" +
+                       escHtml(w.hours_on_site == null ? DASH : minsText(Number(w.hours_on_site) * 60)) + "</td></tr>";
+              }).join("") + "</tbody></table>";
+          }
+        }
+      }
+      return '<div class="ex-crew"><p class="ex-h">Compare With Crew</p>' + inner + "</div>";
+    }
+    async function loadCrew(r) {
+      if (!hasCrew(r) || !r.project_id || !r.work_date) return;
+      var ck = crewKey(r);
+      if (R.crewCache[ck]) return;
+      try {
+        var rows = await Dash.getShifts(String(r.work_date).slice(0, 10), r.project_id);
+        R.crewCache[ck] = Array.isArray(rows) ? rows : [];
+      } catch (e) {
+        R.crewCache[ck] = { err: (e && e.message) || String(e) };
+      }
+      if (R.open === r.request_id) renderDrawer();
+    }
+
     function dayHref(r) {
       var demo = new URLSearchParams(location.search).get("demo") === "1";
       return "attendance.html?date=" + encodeURIComponent(String(r.work_date).slice(0, 10)) +
@@ -536,6 +608,7 @@
           (r.note ? '<div class="ex-kv ex-kv-note"><span>Office Note</span><p>' + escHtml(r.note) + "</p></div>" : "") +
         "</div>" : "") +
         (settle ? '<div class="ex-dsec">' + settle + "</div>" : "") +
+        (hasCrew(r) ? '<div class="ex-dsec">' + crewHtml(r) + "</div>" : "") +
         (!leave && r.staff_id && r.work_date ? '<div class="ex-dsec ex-dfoot"><a class="section-link" href="' + esc(dayHref(r)) + '">Open The Day</a></div>' : "") +
       "</div>";
     }
@@ -812,6 +885,7 @@
       R.ok = ""; R.err = "";
       renderBanner(); renderRows();
       var dr = document.getElementById("rq-drawer"); if (dr) dr.focus({ preventScroll: true });
+      loadCrew(byId(id));                // a Missed Shift request: the crew of that site and day
     }
 
     function openAct(id, decision) {

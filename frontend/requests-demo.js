@@ -142,6 +142,20 @@
     });
   };
 
+  // ---- Compare With Crew (a Missed Shift request's drawer) -------------------
+  // Three invented men at the asked site and day; nobody on the far-back day, so the empty case shows.
+  Dash.getShifts = async function (date, projectId) {
+    await wait(250);
+    if (date === day(45)) return [];
+    var crew = [["Rocket (demo)", "07:52", "18:28"], ["Groot (demo)", "07:55", "18:31"], ["Drax (demo)", "08:03", "18:35"]];
+    return crew.map(function (c, i) {
+      return { staff_id: "demo-crew-" + i, full_name: c[0], work_date: date, project_id: projectId,
+               first_in_at: at(date, c[1]), last_out_at: at(date, c[2]), open_shift: false, shift_count: 1, shifts: [],
+               hours_on_site: (new Date(at(date, c[2])) - new Date(at(date, c[1]))) / 3600000,
+               flexible_hours: false, has_correction: i === 2 };
+    });
+  };
+
   // ---- the two request commands --------------------------------------------
   Dash.getAttendanceRequests = async function (opts) {
     opts = opts || {};
