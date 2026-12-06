@@ -114,6 +114,23 @@
     .ex-confirm-err { flex: 1 1 100%; color: var(--danger-ink); font-size: var(--fs-sm); white-space: pre-wrap; }
     .ex-confirm-err:empty { display: none; }
     .ex-next { margin-left: 10px; }
+    /* Set Other Times: the office's own times (correct-form.js), as on the Exceptions page */
+    .cf { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+    .cf input[type="text"], .cf input[type="time"] { font-family: var(--font); font-size: 13.5px; color: var(--ink); padding: 8px 10px;
+      border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-solid); }
+    .cf input[aria-invalid="true"] { border-color: var(--danger); }
+    .cf-times { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+    .cf-times label, .cf-why { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
+    .cf-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .cf-reasons button { font-family: var(--font); font-size: 12.5px; padding: 6px 12px; border-radius: var(--r-pill);
+                         border: 1px solid var(--line-strong); background: #fff; color: var(--ink); cursor: pointer; }
+    .cf-reasons button:hover { background: var(--surface-2); }
+    .cf-why { margin-top: 8px; }
+    .cf-why input { width: 100%; box-sizing: border-box; }
+    .cf-err { margin-top: 6px; color: var(--danger-ink); font-size: var(--fs-sm); white-space: pre-wrap; }
+    .cf-err:empty { display: none; }
+    .cf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+    .cf-actions .muted { display: none; }
     /* Compare With Crew, in a Missed Shift request: the same site, the same day, everyone's punches */
     .ex-crew-head { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--ink-2); }
     .ex-crew-head b { color: var(--ink); }
@@ -159,6 +176,15 @@
              (the chosen one lit, its fields open underneath). A Missed Shift
              request also shows Compare With Crew: who punched at that site
              that day, and when they finished.
+         SET OTHER TIMES (owner, 7 Dec 2026): a third answer beside Approve and
+         Reject, for a request the office believes but whose times are wrong.
+         The office types its own times and a reason; the page then (1) writes
+         them as the office's ruling (set_day_correction: a new shift for a
+         Missed Shift request, the named shift for a Change Times request) and
+         (2) closes the request as Rejected with the note "Office Set The
+         Times: ...", which the worker reads. The ruling is written FIRST: if
+         the database refuses it, nothing has changed and the request still
+         waits. Such a request reads "Times Set By Office", not "Rejected".
          Duration is plain time between the two times asked (time on site, not
          pay); the pay figures are the database's alone. -->
     <div class="page-eyebrow">Attendance</div>
@@ -228,6 +254,7 @@
   <script src="config.js"></script>
   <script src="dashboard-client.js"></script>
   <script src="ui.js"></script>
+  <script src="correct-form.js?v=20261203"></script>
   <!-- DEV ONLY: does nothing unless the URL has ?demo=1, and never writes.
        Must sit BEFORE shell.js (it stands in for the sign-in the shell asks
        for). Delete this line + requests-demo.js before the pilot starts. -->
@@ -243,6 +270,7 @@
     var TYPE_LABEL = { missed_shift: "Missed Shift", change_times: "Change Times" };
     var KINDS = ["missed_shift", "change_times"];
     var DASH = "—";
+    var OWN_NOTE = "Office Set The Times";     // how the note of a request answered with the office's own times begins
 
     var R = {
       rows: [], projects: [],
@@ -251,7 +279,7 @@
       all: false, from: "", to: "",   // the period: the last 31 days to begin with, or All Dates
       open: null,             // the request whose drawer is open (one at a time)
       openIndex: 0,
-      act: null,              // { id, decision, note, err, busy, invalid }: the answer being given
+      act: null,              // { id, decision, note, err, busy, invalid, form, priced }: the answer being given
       ok: "", err: "",        // the result banner of the last answer
       crewCache: {}           // "date|projectId" -> rows | { err }: the crew of a Missed Shift request's site and day
     };
@@ -329,6 +357,7 @@
     // (revoke_attendance_request); it reads as what it is
     function statusWord(r) {
       if (r.status === "rejected" && /^Revoked\b/.test(String(r.note || ""))) return "Approval Withdrawn";
+      if (r.status === "rejected" && String(r.note || "").indexOf(OWN_NOTE) === 0) return "Times Set By Office";
       return STATUS_WORD[r.status] || UI.label(r.status);
     }
     // the quiet facts under the kind: when it was asked while it waits, who answered once it is answered
@@ -395,6 +424,7 @@
       if (!R.canEdit) return o;
       if (r.status === "pending") {
         o.push({ act: "approved", label: "Approve", right: durWord(r), sub: r.type === "missed_shift" ? "Adds The Punches" : "Sets The Times" });
+        o.push({ act: "own", label: "Set Other Times", right: "", sub: "Office Enters The Times" });
         o.push({ act: "rejected", label: "Reject", right: "", sub: "Reason Required" });
       } else if (r.status === "approved") {
         // an approval can be withdrawn (revoke_attendance_request): it turns Rejected
@@ -411,7 +441,53 @@
         return '<button type="button" class="ex-opt' + (on ? " on" : "") + '" data-act="' + o.act + '" data-id="' + esc(r.request_id) + '" aria-pressed="' + on + '">' +
                '<span class="sg-l">' + escHtml(o.label) + '</span><span class="sg-t">' + escHtml(o.right || "") + "</span>" +
                '<span class="sg-s">' + escHtml(o.sub || "") + "</span></button>";
-      }).join("") + "</div>" + (a ? confirmHtml(r) : "");
+      }).join("") + "</div>" +
+        (a === "own" ? CorrectForm.html(formSpec(r), R.act.form, { busy: R.act.busy, err: R.act.err, invalid: R.act.invalid, priced: R.act.priced, saveLabel: "Set Times" })
+                     : a ? confirmHtml(r) : "");
+    }
+
+    // SET OTHER TIMES. The shift the office's form stands on:
+    //   Missed Shift : no shift exists, so there are no taps; the form opens on the times the worker
+    //                  asked for and whatever is saved is a new shift (both times go).
+    //   Change Times : the shift as it stands (the request's "original" times); the form opens on the
+    //                  times asked, and only an end that differs from the shift is sent.
+    function formSpec(r) {
+      var date = String(r.work_date).slice(0, 10), inAt = null, outAt = null;
+      if (r.type === "change_times") {
+        var iso = function (local, d) { return local ? d + "T" + String(local).slice(0, 5) + ":00+08:00" : null; };
+        inAt = iso(r.original_in_local, date);
+        outAt = iso(r.original_out_local, date);
+        if (inAt && outAt && new Date(outAt).getTime() <= new Date(inAt).getTime()) outAt = iso(r.original_out_local, addDays(date, 1));
+      }
+      return { id: r.request_id, workDate: date, inAt: inAt, outAt: outAt, officialInAt: null, officialOutAt: null, adjusted: false };
+    }
+    function startForm(r) {
+      var spec = formSpec(r), form = CorrectForm.start(spec), date = spec.workDate;
+      if (r.requested_in_local) form.tIn = String(r.requested_in_local).slice(0, 5);
+      if (r.requested_out_local) {
+        form.tOut = String(r.requested_out_local).slice(0, 5);
+        form.next = r.requested_out_at ? CorrectForm.klDate(r.requested_out_at) > date : (!!form.tIn && form.tOut <= form.tIn);
+      }
+      return form;
+    }
+    // the working hours and overtime the times on screen would pay: asked of the database
+    // (price_shift), never worked out here. Painted into the form without redrawing it.
+    var pricedTimer = null;
+    function pricePreview(r) {
+      clearTimeout(pricedTimer);
+      pricedTimer = setTimeout(async function () {
+        var act = R.act;
+        if (!act || act.decision !== "own" || act.id !== r.request_id || !act.form) return;
+        var pr = CorrectForm.pair(formSpec(r), act.form), root = document.querySelector(".cf");
+        if (!pr) { act.priced = null; act.pricedKey = ""; CorrectForm.paintPriced(root, null); return; }
+        var key = pr.inISO + "|" + pr.outISO;
+        if (key === act.pricedKey) return;
+        act.pricedKey = key; act.priced = "pending"; CorrectForm.paintPriced(root, "pending");
+        var got = null;
+        try { got = await Dash.priceShift(r.staff_id, String(r.work_date).slice(0, 10), pr.inISO, pr.outISO, null, r.shift_no); } catch (e) { got = null; }
+        if (R.act !== act || act.pricedKey !== key) return;
+        act.priced = got; CorrectForm.paintPriced(document.querySelector(".cf"), got);
+      }, 350);
     }
 
     // the fields of the chosen answer, under the boxes: a note for an approval, the reason for a
@@ -750,7 +826,7 @@
       if (R.open && !visibleRows().some(function (r) { return r.request_id === R.open; })) { R.open = null; R.act = null; }
       if (R.act) {
         var still = byId(R.act.id);
-        var want = R.act.decision === "revoke" ? ["approved"] : ["pending"];
+        var want = R.act.decision === "revoke" ? ["approved"] : ["pending"];     // Set Other Times, too, is for a pending request
         if (!still || want.indexOf(still.status) === -1) R.act = null;
       }
       fillSites();
@@ -784,12 +860,56 @@
         R.act = null;                    // pressing the same box again closes it
       } else {
         var keep = R.act && R.act.id === id ? R.act.note : "";
-        R.act = { id: id, decision: decision, note: keep, err: "", busy: false, invalid: false };
+        R.act = { id: id, decision: decision, note: keep, err: "", busy: false, invalid: false,
+                  form: decision === "own" ? startForm(row) : null, priced: null, pricedKey: "" };
       }
       R.open = id;
       R.ok = ""; R.err = "";
       renderBanner(); renderRows();
-      if (R.act) focusNote();
+      if (R.act && R.act.decision === "own") { focusField('[data-cf="tOut"]'); pricePreview(row); }
+      else if (R.act) focusNote();
+    }
+
+    // Set Other Times: the office's ruling first, then the request is closed with a note the worker reads
+    async function submitOwn() {
+      var c = R.act;
+      if (!c || c.busy || c.decision !== "own") return;
+      var r = byId(c.id);
+      if (!r) { R.act = null; renderRows(); return; }
+      var spec = formSpec(r), got = CorrectForm.read(spec, c.form);
+      if (got.error) {
+        c.err = got.error; c.invalid = got.field;
+        renderRows(); focusField('[data-cf="' + got.field + '"]');
+        return;
+      }
+      c.busy = true; c.err = ""; c.invalid = "";
+      renderRows();
+      var date = spec.workDate, missed = r.type === "missed_shift";
+      var fail = function (msg) { c.busy = false; c.err = msg; renderRows(); focusField('[data-cf="why"]'); };
+      var res, no = missed ? 1 : (r.shift_no || 1);
+      try {
+        res = await Dash.setDayCorrection(r.staff_id, date, got.inISO, got.outISO, got.why, no);
+        // a missed shift is a NEW shift, the day's next number: the database names it when 1 is taken
+        var m = missed && res && res.ok === false && res.code === "bad_shift_no" ? /shift (\d+)/.exec(String(res.message || "")) : null;
+        if (m) res = await Dash.setDayCorrection(r.staff_id, date, got.inISO, got.outISO, got.why, Number(m[1]));
+      } catch (e) { fail((e && e.message) || String(e)); return; }
+      if (!res || res.ok === false) { fail((res && (res.message || res.code)) || "The server did not answer."); return; }
+
+      // the times stand. Now the request is closed, with what was set and why.
+      var span = String(res.in_at_local || "").slice(11) + " to " + String(res.out_at_local || "").slice(11);
+      var who = (r.full_name || DASH) + ", " + dayWords(r.work_date);
+      var note = (OWN_NOTE + ": " + span + ". " + got.why).slice(0, 500), closed, closeErr = "";
+      try { closed = await Dash.reviewAttendanceRequest(r.request_id, "rejected", note); }
+      catch (e2) { closed = null; closeErr = (e2 && e2.message) || String(e2); }
+      c.busy = false; R.act = null;
+      if (!closed || closed.ok === false) {
+        R.ok = "";
+        R.err = "Times set — " + who + ": " + span + ". But the request could not be closed (" +
+                (closeErr || (closed && (closed.message || closed.code)) || "no answer") + "). Reject it so it stops waiting.";
+      } else {
+        R.err = ""; R.ok = "Times set — " + who + ": " + span + ". The request is closed.";
+      }
+      await load(true);
     }
 
     async function submitConfirm() {
@@ -971,10 +1091,24 @@
         var zone = document.getElementById("rq-zone");        // the list AND the drawer: one set of handlers
         zone.addEventListener("click", function (ev) {
           if (ev.target.closest("[data-drawer-close]")) { closeDrawer(); return; }
+          // Set Other Times: its reason chips and buttons
+          var cr = ev.target.closest("button[data-cf-reason]");
+          if (cr && R.act && R.act.form && !R.act.busy) {
+            var why = document.querySelector('[data-cf="why"]');
+            if (why) {
+              why.value = cr.getAttribute("data-cf-reason"); R.act.form.why = why.value;
+              why.removeAttribute("aria-invalid"); R.act.invalid = ""; R.act.err = "";
+              var ce = document.querySelector(".cf-err"); if (ce) ce.textContent = "";
+              why.focus();
+            }
+            return;
+          }
+          if (ev.target.closest("button[data-cf-save]")) { submitOwn(); return; }
+          if (ev.target.closest("button[data-cf-cancel]")) { if (R.act && !R.act.busy) { R.act = null; renderRows(); } return; }
           var b = ev.target.closest("button[data-act]");
           if (b && !b.disabled) {
             var act = b.getAttribute("data-act");
-            if (act === "approved" || act === "rejected" || act === "revoke") openAct(b.getAttribute("data-id"), act);
+            if (act === "approved" || act === "rejected" || act === "revoke" || act === "own") openAct(b.getAttribute("data-id"), act);
             else if (act === "cancel") { if (R.act && !R.act.busy) { R.act = null; renderRows(); } }
             else if (act === "confirm") submitConfirm();
             return;
@@ -985,6 +1119,21 @@
           if (tr) togglePanel(tr.getAttribute("data-id"));
         });
         zone.addEventListener("input", function (ev) {
+          var f = ev.target.getAttribute && ev.target.getAttribute("data-cf");
+          if (f && R.act && R.act.form) {
+            R.act.form[f] = f === "next" ? CorrectForm.nextFromInput(ev.target) : ev.target.value;
+            var fr = byId(R.act.id);
+            if (fr) {
+              CorrectForm.touch(formSpec(fr), R.act.form, f); CorrectForm.paint(ev.target.closest(".cf"), formSpec(fr), R.act.form);
+              if (f !== "why") pricePreview(fr);
+            }
+            if (R.act.invalid === f) {
+              R.act.invalid = ""; R.act.err = "";
+              ev.target.removeAttribute("aria-invalid");
+              var ce = document.querySelector(".cf-err"); if (ce) ce.textContent = "";
+            }
+            return;
+          }
           if (ev.target.id !== "rq-note" || !R.act) return;
           R.act.note = ev.target.value;
           if (R.act.invalid && ev.target.value.trim()) {
@@ -999,6 +1148,7 @@
           var onRow = ev.target.classList && ev.target.classList.contains("ex-row");
           if (onRow && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); togglePanel(ev.target.getAttribute("data-id")); return; }
           if (ev.key === "Enter" && ev.target.id === "rq-note") { ev.preventDefault(); submitConfirm(); }
+          else if (ev.key === "Enter" && ev.target.getAttribute && ev.target.getAttribute("data-cf") === "why") { ev.preventDefault(); submitOwn(); }
         });
         document.addEventListener("keydown", function (ev) {
           if (ev.key !== "Escape") return;

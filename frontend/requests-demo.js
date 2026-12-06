@@ -157,6 +157,20 @@
     });
   };
 
+  // ---- Set Other Times: the office's own times (in memory only) --------------
+  // Captain America's day is scripted to be refused the way the database would (an overlap).
+  Dash.priceShift = async function () { return null; };          // no pay preview in the demo
+  Dash.setDayCorrection = async function (staffId, workDate, inISO, outISO, reason, shiftNo) {
+    await wait(350);
+    if (!String(reason || "").trim()) return { ok: false, code: "reason_required", message: "A reason is required — it is shown to the worker." };
+    if (staffId === "demo-Captain America (demo)")
+      return { ok: false, code: "overlaps_other_shift", message: "Those times overlap another of Captain America (demo)'s shifts." };
+    var r = ROWS.filter(function (x) { return x.staff_id === staffId && x.work_date === workDate; })[0] || {};
+    var i = inISO || at(workDate, r.original_in_local), o = outISO || at(workDate, r.original_out_local);
+    return { ok: true, work_date: workDate, shift_no: shiftNo, hours: (new Date(o) - new Date(i)) / 3600000,
+             in_at_local: workDate + " " + Dash.klTime(i).toUpperCase(), out_at_local: workDate + " " + Dash.klTime(o).toUpperCase() };
+  };
+
   // ---- the two request commands --------------------------------------------
   Dash.getAttendanceRequests = async function (opts) {
     opts = opts || {};
