@@ -65,6 +65,7 @@
     .ex-issue.k-missed_shift { color: #976313; } .ex-issue.k-missed_shift .ex-dot { background: #976313; }
     .ex-issue.k-change_times { color: #3A5A99; } .ex-issue.k-change_times .ex-dot { background: #3A5A99; }
     .ex-more { display: block; margin: 1px 0 0 14px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+    .tbl-ex td.ex-code { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-2); }
     .ex-chev { color: var(--ink-3); font-size: 16px; text-align: right; width: 18px; }
     .ex-foot { margin: var(--sp-3) 0 0; }
 
@@ -264,7 +265,7 @@
   <script>
     var esc = UI.esc, escHtml = UI.escHtml;
 
-    var LIMIT = 300, COLS = 6;
+    var LIMIT = 300, COLS = 7;
     var STATUSES = ["pending", "approved", "rejected"];
     var STATUS_WORD = { pending: "Pending", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled" };
     var TYPE_LABEL = { missed_shift: "Missed Shift", change_times: "Change Times" };
@@ -364,7 +365,7 @@
     function factsOf(r) {
       var f = [];
       if (r.status !== "pending") f.push(statusWord(r) + (r.reviewed_by_name ? " · " + r.reviewed_by_name : ""));
-      else if (r.created_at) f.push("Asked " + Dash.klDateTime(r.created_at));
+      else if (r.created_at) f.push("Requested " + Dash.klDateTime(r.created_at));
       return f;
     }
     // ONE kind per row, as a small dot and its words; the other facts in grey under it
@@ -388,11 +389,12 @@
       var dur = durWord(r);
       return '<tr class="ex-row rq-row' + (open ? " ex-open" : "") + '" data-id="' + esc(r.request_id) + '" tabindex="0" aria-selected="' + open + '"' +
              ' title="' + esc([r.employee_code, r.company_code].filter(Boolean).join(" · ")) + '">' +
+          UI.td("Employee Code", escHtml(r.employee_code || ""), "ex-code") +
           UI.td("Worker / Site", '<div class="ex-who"><b>' + escHtml(r.full_name || DASH) + "</b>" +
             '<span class="ex-sub">' + escHtml(r.project_name || DASH) + "</span></div>", "wrap") +
           UI.td("Date", r.work_date
             ? '<div class="ex-date">' + escHtml(UI.dstr(r.work_date)) + '<span class="ex-sub">' + escHtml(dateSub) + "</span></div>" : "") +
-          UI.td("Times Asked", timesHtml(r)) +
+          UI.td("Requested Time", timesHtml(r)) +
           UI.td("Duration", dur ? escHtml(dur) : '<span class="muted">' + DASH + "</span>", "ex-dur") +
           UI.td("Request", issueHtml(r), "wrap") +
           '<td class="ex-chev" aria-hidden="true">&rsaquo;</td>' +
@@ -589,7 +591,7 @@
         '<div class="ex-dsec">' +
           '<p class="ex-dday">' + escHtml(day) + "</p>" +
           figuresHtml(r) +
-          (r.created_at ? kv("Asked On", "<b>" + escHtml(Dash.klDateTime(r.created_at)) + "</b>") : "") +
+          (r.created_at ? kv("Requested On", "<b>" + escHtml(Dash.klDateTime(r.created_at)) + "</b>") : "") +
           (r.outside_dates ? kv("Period", "<b>Outside These Dates</b>") : "") +
           '<div class="ex-kv ex-kv-note"><span>Worker’s Reason</span>' +
             (r.reason ? "<p>" + escHtml(r.reason) + "</p>" : '<p class="is-none">None Given</p>') + "</div>" +
@@ -734,7 +736,7 @@
 
     function renderHead() {
       document.getElementById("rq-head").innerHTML =
-        '<tr><th>Worker / Site</th><th>Date</th><th>Times Asked</th><th class="ex-dur-h">Duration</th><th>Request</th><th></th></tr>';
+        '<tr><th>Employee Code</th><th>Worker / Site</th><th>Date</th><th>Requested Time</th><th class="ex-dur-h">Duration</th><th>Request</th><th></th></tr>';
     }
 
     // the range buttons and the date boxes say which period is on

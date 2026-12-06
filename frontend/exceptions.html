@@ -157,6 +157,7 @@
     .ex-issue.k-overlong { color: #976313; } .ex-issue.k-overlong .ex-dot { background: #976313; }
     .ex-issue.k-long_open { color: #687789; }
     .ex-more { display: block; margin: 1px 0 0 14px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+    .tbl-ex td.ex-code { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-2); }
     .ex-chev { color: var(--ink-3); font-size: 16px; text-align: right; width: 18px; }
 
     /* the drawer */
@@ -402,7 +403,7 @@
     // and, as a quiet group that needs no answer and is not counted, the shifts still running.
     var LIST_KINDS = { pending: ["missed", "overlong", "long_open"] };
     function inList(r) { return (LIST_KINDS[X.list] || []).indexOf(r.kind) !== -1; }
-    var COLS = 6;
+    var COLS = 7;
     // one tap is a reason (15 Oct review): what the office checked before accepting
     var ACCEPT_REASONS = ["Crew Finished Together", "Supervisor Confirmed", "Site Record", "Other"];
     // Remove Shift, on this page too (owner, 6 Dec 2026): a double punch or a test punch is taken out of
@@ -546,6 +547,7 @@
       var key = rowKey(r), open = X.open === key;
       return '<tr class="ex-row' + (open ? " ex-open" : "") + '" data-key="' + esc(key) + '" tabindex="0" aria-selected="' + open + '"' +
              ' title="' + esc([r.employee_code, r.company_code].filter(Boolean).join(" · ")) + '">' +
+          UI.td("Employee Code", escHtml(r.employee_code || ""), "ex-code") +
           UI.td("Worker / Site", '<div class="ex-who"><b>' + escHtml(r.full_name || "—") + "</b>" +
             '<span class="ex-sub">' + (r.project_name ? escHtml(r.project_name) : UNKNOWN) + "</span></div>", "wrap") +
           UI.td("Date", '<div class="ex-date">' + escHtml(UI.dstr(r.work_date)) + '<span class="ex-sub">' + escHtml(weekday(r.work_date)) +
@@ -609,7 +611,7 @@
       var key = rowKey(r);
       var a = X.act && X.act.key === key ? X.act.act : "";
       var h = '<div class="ex-req"><p class="ex-h">Worker’s Request</p>' +
-        '<div class="ex-kv"><span>Finish Asked</span><b>' + (r.declared_out_at ? escHtml(timeWord(r.declared_out_at, r.work_date)) : "A Different Time") + "</b></div>";
+        '<div class="ex-kv"><span>Requested Finish</span><b>' + (r.declared_out_at ? escHtml(timeWord(r.declared_out_at, r.work_date)) : "A Different Time") + "</b></div>";
       if (X.canEdit) {
         h += '<div class="ex-acts">' +
           '<button type="button" class="btn ex-accept" data-act="approve" data-key="' + esc(key) +
@@ -1057,7 +1059,7 @@
 
     function renderHead() {
       document.getElementById("ex-head").innerHTML =
-        '<tr><th>Worker / Site</th><th>Date</th><th>Punches</th><th class="ex-dur-h">Duration</th><th>Issue</th><th></th></tr>';
+        '<tr><th>Employee Code</th><th>Worker / Site</th><th>Date</th><th>Punches</th><th class="ex-dur-h">Duration</th><th>Issue</th><th></th></tr>';
     }
 
     // the range buttons and the date boxes say which view is on

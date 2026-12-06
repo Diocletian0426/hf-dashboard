@@ -304,7 +304,7 @@
     function factsOf(r) {
       var f = [];
       if (r.status !== "pending") f.push((STATUS_WORD[r.status] || UI.label(r.status)) + (r.reviewed_by_name ? " · " + r.reviewed_by_name : ""));
-      else if (r.created_at) f.push("Asked " + Dash.klDateTime(r.created_at));
+      else if (r.created_at) f.push("Requested " + Dash.klDateTime(r.created_at));
       if ((r.status === "pending" || r.status === "approved") && noProof(r)) f.push("No Proof");
       else if (r.status === "pending" && r.source === "office") f.push("Entered By Office");
       return f;
@@ -411,8 +411,8 @@
           '<div class="ex-dpun">' + cell("From", UI.dstr(r.start_date), weekday(r.start_date)) +
             cell("To", UI.dstr(r.end_date || r.start_date), weekday(r.end_date || r.start_date)) +
             cell("Days", String(r.days == null ? "" : r.days), "") + "</div>" +
-          (r.created_at ? kv("Asked On", "<b>" + escHtml(Dash.klDateTime(r.created_at)) + "</b>") : "") +
-          (r.requested_type && r.requested_type !== r.leave_type ? kv("Asked As", "<b>" + escHtml(ASKED[r.requested_type] || UI.label(r.requested_type)) + "</b>") : "") +
+          (r.created_at ? kv("Requested On", "<b>" + escHtml(Dash.klDateTime(r.created_at)) + "</b>") : "") +
+          (r.requested_type && r.requested_type !== r.leave_type ? kv("Requested As", "<b>" + escHtml(ASKED[r.requested_type] || UI.label(r.requested_type)) + "</b>") : "") +
           (r.source === "office" ? kv("Entered By", "<b>Office</b>") : "") +
           (proof ? kv("Proof", proof) : "") +
           '<div class="ex-kv ex-kv-note"><span>Worker’s Reason</span>' +
