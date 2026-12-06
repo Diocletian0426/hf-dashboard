@@ -5,48 +5,144 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nexus — Leave</title>
   <link rel="stylesheet" href="styles.css" />
-  <!-- Page-only bits, tokens only (the drawer is Manpower's shape). -->
+  <!-- Page-only bits, tokens only. THE SAME PATTERN AS THE EXCEPTIONS AND REQUESTS PAGES (owner,
+       7 Dec 2026): the compact list, the buttons with counts over it, one toolbar with a Filters
+       box, and a drawer on the right. The ex-... rules are those pages' own, copied here so the
+       three can be folded into styles.css together later. -->
   <style>
+    .ex-sub { display: block; margin-top: 2px; color: var(--ink-3); font-size: var(--fs-xs); font-weight: 400; }
+    .ex-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+    .ex-type { font-family: var(--font); font-size: 13px; color: var(--ink-2); background: #fff; border: 1px solid var(--line-strong);
+               border-radius: 8px; padding: 6px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+    .ex-type b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .ex-type.on { background: var(--brand-soft); border-color: var(--brand-border); color: var(--ink); font-weight: 600; }
+    .ex-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; position: relative; }
+    .ex-bar .tool-search { flex: 1 1 320px; }
+    .ex-bar .tool-search input[type="search"] { width: 100%; height: 36px; box-sizing: border-box; font-family: var(--font); font-size: 13.5px; color: var(--ink);
+              padding: 8px 12px 8px 34px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; outline: none; }
+    .ex-bar .tool-search input[type="search"]::placeholder { color: var(--ink-3); }
+    .ex-bar .tool-search input[type="search"]:focus { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+    .ex-bar .tool-search > .ric { left: 11px; }
+    .ex-bar .ex-filter-btn { height: 36px; box-sizing: border-box; border-radius: 8px; padding: 0 14px; }
+    .ex-filter-btn[aria-expanded="true"] { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
+    .ex-filter-btn b { font-weight: 600; margin-left: 4px; }
+    .ex-active { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); flex-basis: 100%; }
+    .ex-active:empty { display: none; }
+    .ex-active .ex-tag { border: 1px solid var(--line-strong); border-radius: 6px; padding: 2px 8px; background: #fff; color: var(--ink); }
+    /* the Filters box: a label over every row, every row the full width, every control 36 px */
+    .ex-pop { position: absolute; z-index: 30; right: 0; top: 46px; width: min(440px, 94vw); background: #fff; border: 1px solid var(--line-strong);
+              border-radius: 10px; box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14); padding: 16px; display: grid; gap: 12px; box-sizing: border-box; }
+    .ex-pop[hidden] { display: none; }
+    .ex-pop label, .ex-pop .ex-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .ex-pop label, .ex-pop .ex-lab { font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
+    .ex-pop select, .ex-pop input[type="date"] { font-family: var(--font); font-size: 13.5px; height: 36px; box-sizing: border-box; width: 100%; padding: 0 10px;
+              border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; color: var(--ink); }
+    .ex-pop .ex-ranges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .ex-pop .ex-ranges button { font-family: var(--font); font-size: 12.5px; font-weight: 400; height: 36px; box-sizing: border-box; padding: 0 4px; white-space: nowrap;
+              border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink); cursor: pointer; }
+    .ex-pop .ex-ranges button.active { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
+    .ex-pop .ex-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    /* the list */
+    .tbl-ex table { border-collapse: collapse; }
+    .tbl-ex th { font-size: 11.5px; letter-spacing: 0.04em; }
+    .tbl-ex th, .tbl-ex td { padding: 9px 12px; }
+    .tbl-ex td { vertical-align: middle; border-bottom: 1px solid var(--line); font-size: 13.5px; line-height: 1.3; }
+    tr.ex-row { cursor: pointer; }
+    tr.ex-row:hover > td { background: rgba(15, 42, 84, 0.03); }
+    tr.ex-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+    tr.ex-open > td { background: var(--brand-soft); }
+    .ex-who b { font-weight: 600; color: var(--ink); }
+    .ex-who .ex-sub, .ex-pun .ex-sub, .ex-date .ex-sub { display: block; margin-top: 1px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+    .ex-pun { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .ex-pun .ex-sub { color: var(--ink-2); }
+    .ex-pun b { font-weight: 600; color: var(--ink); }
+    .ex-plus { font-size: 11px; color: var(--ink-3); margin-left: 3px; }
+    .tbl-ex td.ex-dur { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; text-align: right; padding-right: 44px; }
+    .tbl-ex th.ex-dur-h { text-align: right; padding-right: 44px; }
+    .ex-issue { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+    .ex-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: #687789; }
+    .ex-more { display: block; margin: 1px 0 0 14px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+    .ex-chev { color: var(--ink-3); font-size: 16px; text-align: right; width: 18px; }
+    .ex-foot { margin: var(--sp-3) 0 0; }
+
+    /* the drawer */
+    .ex-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 70; width: 540px; max-width: 100vw; overflow-y: auto; outline: none;
+                 background: #fff; border-left: 1px solid var(--line-strong); box-shadow: -16px 0 40px rgba(15, 23, 42, 0.12);
+                 padding: 18px 22px 28px; font-size: 14px; color: var(--ink); }
+    .ex-drawer[hidden] { display: none; }
+    .ex-dh { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .ex-dh h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+    .ex-dx { font-family: var(--font); font-size: 20px; line-height: 1; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+    .ex-dx:hover { background: var(--surface-2); }
+    .ex-dsub { margin: 2px 0 6px; color: var(--ink-2); font-size: 13px; }
+    .ex-dsec { border-top: 1px solid var(--line-strong); margin-top: 16px; padding-top: 14px; }
+    .ex-dfoot { padding-top: 10px; }
+    .ex-quiet { margin: 0; color: var(--ink-3); font-size: 13px; }
+    .ex-h { margin: 0 0 8px; font-size: 13px; color: var(--ink); font-weight: 600; }
+    .ex-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13.5px; margin-top: 8px; }
+    .ex-kv span { color: var(--ink-3); font-size: 12px; }
+    .ex-kv b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+    .ex-kv-note { display: block; margin-top: 10px; }
+    .ex-kv-note p { margin: 2px 0 0; color: var(--ink); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ex-kv-note p.is-none { color: var(--ink-3); }
+    .ex-dday { margin: 0 0 8px; font-weight: 600; }
+    .ex-dpun { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 4px; }
+    .ex-dpun span { display: block; font-size: 12px; color: var(--ink-3); }
+    .ex-dpun b { display: block; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .ex-dpun b.is-none { color: var(--ink-3); }
+    .ex-dpun i { display: block; font-style: normal; font-size: 12px; color: var(--ink-2); margin-top: 1px; }
+    /* the answers: one box each, all the same size; the chosen one is lit and its fields open under the list */
+    .ex-opts { display: grid; gap: 8px; }
+    .ex-opt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; text-align: left; width: 100%; min-height: 54px;
+              padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; cursor: pointer; font-family: var(--font); }
+    .ex-opt:hover { border-color: var(--brand); }
+    .ex-opt.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand); }
+    .ex-opt .sg-l { font-weight: 600; color: var(--ink); font-size: 13.5px; }
+    .ex-opt .sg-t { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--ink); grid-row: span 2; }
+    .ex-opt .sg-s { color: var(--ink-3); font-size: 12px; font-weight: 400; }
+    .ex-confirm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3); margin-top: 12px;
+                  padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+    .ex-confirm label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100%;
+                        font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); }
+    .ex-confirm input[type="text"] {
+      font-family: var(--font); font-size: 13.5px; color: var(--ink); height: 36px; box-sizing: border-box;
+      padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-solid); }
+    .ex-confirm input[aria-invalid="true"] { border-color: var(--danger); }
+    .ex-confirm-err { flex: 1 1 100%; color: var(--danger-ink); font-size: var(--fs-sm); white-space: pre-wrap; }
+    .ex-confirm-err:empty { display: none; }
+    .ex-next { margin-left: 10px; }
+    @media (max-width: 760px) {
+      .ex-drawer { width: 100vw; border-left: 0; padding: 14px 14px 24px; }
+      .ex-chev { display: none; }
+      .tbl-ex td.ex-dur { text-align: left; padding-right: 12px; }
+    }
+    /* this page's own */
     .lv-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .lv-head h1 { flex: 1; margin-bottom: 0; }
-    .tbl-leave th, .tbl-leave td { padding-left: 12px; padding-right: 12px; }
-    .tbl-leave td { vertical-align: top; }
-    .lv-sub { display: block; margin-top: 2px; color: var(--ink-3); font-size: var(--fs-xs); font-weight: 400; }
-    .lv-kind { background: #dcfce7; color: #166534; }
-    .lv-kind-mc { background: #fee2e2; color: #991b1b; }
-    .lv-kind-open { background: var(--warn-soft); color: var(--warn-ink); }
-    .badge-cancelled { background: #e5e7eb; color: #374151; }
-    .lv-noproof { color: var(--warn-ink); font-weight: 600; }
-    .lv-link { font: inherit; color: var(--brand-ink); background: none; border: 0; padding: 0;
-               text-decoration: underline; cursor: pointer; }
-    .lv-acts { display: flex; gap: 6px; flex-wrap: wrap; }
-    .lv-num { text-align: right; font-variant-numeric: tabular-nums; }
-
-    .lv-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 70; width: min(460px, 96vw);
-                 overflow-y: auto; background: #fff; box-shadow: var(--shadow-2);
-                 border-radius: var(--r-lg) 0 0 var(--r-lg); padding: var(--sp-4) var(--sp-5) var(--sp-6); }
-    .lv-drawer[hidden] { display: none; }
-    .dr-top { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
-    .dr-top h2 { margin: 0; font-size: var(--fs-xl); line-height: 1.2; flex: 1; }
-    .dr-top .dr-close { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 999px;
-                        display: inline-flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; }
-    .dr-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 10px; }
-    .dr-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); min-width: 0; }
+    .ex-issue.k-mc { color: #B92E3A; }      .ex-issue.k-mc .ex-dot { background: #B92E3A; }
+    .ex-issue.k-kind { color: #2F6B4F; }    .ex-issue.k-kind .ex-dot { background: #2F6B4F; }
+    .ex-issue.k-open { color: #976313; }    .ex-issue.k-open .ex-dot { background: #976313; }
+    .ex-kv b.lv-warn { color: var(--warn-ink); }
+    .lv-link { font: inherit; font-weight: 600; font-size: 13.5px; border: 0; background: none; padding: 0; cursor: pointer; }
+    .ex-confirm select { font-family: var(--font); font-size: 13.5px; color: var(--ink); height: 36px; box-sizing: border-box;
+      padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-solid); }
+    .ex-confirm select[aria-invalid="true"] { border-color: var(--danger); }
+    .ex-confirm label.lv-tick { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 6px; }
+    /* Add Leave: a form in the same drawer */
+    .dr-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; margin-top: 4px; }
+    .dr-form label { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); min-width: 0; }
     .dr-form label.wide { grid-column: 1 / -1; }
     .dr-form label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; font-size: var(--fs-sm); min-height: 36px; }
     .dr-form label.check input { width: auto; margin: 0; }
     .dr-form input, .dr-form select { width: 100%; min-width: 0; box-sizing: border-box; font-family: var(--font);
-                 font-size: 13.5px; color: var(--ink); padding: 8px 10px; border: 1px solid var(--line-strong);
-                 border-radius: var(--r-sm); background: var(--surface-solid); min-height: 40px; }
-    .dr-form input[type="checkbox"] { min-height: 0; }
+                 font-size: 13.5px; color: var(--ink); padding: 0 10px; border: 1px solid var(--line-strong);
+                 border-radius: var(--r-sm); background: var(--surface-solid); height: 36px; }
+    .dr-form input[type="checkbox"] { height: auto; }
     .dr-form [aria-invalid="true"] { border-color: var(--danger); }
     .dr-form .acts { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; margin-top: 4px; }
     .dr-err { grid-column: 1 / -1; color: var(--danger-ink); font-size: var(--fs-sm); white-space: pre-wrap; }
     .dr-err:empty { display: none; }
-    .dr-what { grid-column: 1 / -1; margin: 0; font-size: var(--fs-md); color: var(--ink); }
-    .dr-read { font-weight: 400; font-size: 13.5px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .lv-acts .btn.lv-approve { color: var(--ok-ink); }
-    @media (max-width: 760px) { .lv-drawer { width: 100vw; border-radius: 0; } }
   </style>
 </head>
 <body>
@@ -57,60 +153,87 @@
     <!-- ============================ LEAVE (office) ==========================
          The leave register: who is on leave and when (DB 0134).
          A worker asks for Leave or MC on the punch app; the office ANSWERS IT
-         HERE (owner, 6 Dec 2026: it used to be answered on the Requests page):
-         Approve, where the office also decides the kind, or Reject. This page
-         lists every request touching the dates on screen, opens on Pending
-         when something waits, lets the office ENTER leave for a worker
-         (Add Leave) and CANCEL an approved one.
+         HERE (owner, 6 Dec 2026: it used to be answered on the Requests page).
+         THE PAGE (owner, 7 Dec 2026: the same format as the Exceptions page):
+           - the buttons over the list are the status, each with its count; the
+             page opens on Pending when something waits, else on Approved.
+           - a compact list, one leave a row: worker and site, from, to, the
+             days, and the kind as a dot with its words.
+           - one toolbar: search + a Filters box (kind, company, the dates).
+           - a row opens a drawer on the right: the dates and days as figures,
+             the proof, the worker's reason, and the answer as boxes of one
+             size: Approve (the office decides the kind; an MC with no file
+             asks for the Proof Seen tick) and Reject on a pending request,
+             Cancel Leave on an approved one.
+           - Add Leave: the office ENTERS leave for a worker, in the same drawer.
+         No half day (owner, 3 Dec 2026): Add Leave does not offer one; an old
+         half-day row still reads Half Day.
          There is no balance and no entitlement (owner, 14 Nov 2026).
          Opening needs leave.view; Add Leave needs leave.create (+ leave.approve
-         to enter it approved); Approve, Reject and Cancel need leave.approve. The database
-         re-checks all of it. -->
+         to enter it approved); Approve, Reject and Cancel need leave.approve.
+         The database re-checks all of it. -->
+    <div class="page-eyebrow">Attendance</div>
     <div class="lv-head">
       <h1>Leave</h1>
       <button type="button" class="btn btn-primary" id="btn-add" hidden>Add Leave</button>
     </div>
-    <p class="page-caption">Who is on leave and when. Leave and MC requests are answered here.</p>
+    <p class="page-caption" id="lv-sub">Who is on leave and when. Leave and MC requests are answered here.</p>
 
     <div id="error"></div>
+    <!-- the statuses ARE the first filter: compact, one line, each with its count -->
+    <div class="ex-types" id="lv-controls"></div>
 
-    <div class="mp-controls" id="lv-controls">
-      <span>Show:
-        <button type="button" data-status="approved" class="active">Approved</button>
-        <button type="button" data-status="pending">Pending</button>
-        <button type="button" data-status="rejected">Rejected</button>
-        <button type="button" data-status="cancelled">Cancelled</button>
-        <button type="button" data-status="all">All</button>
-      </span>
-      <span>Kind: <select id="f-kind" aria-label="Kind of leave">
-        <option value="">All Kinds</option>
-        <option value="annual">Annual Leave</option>
-        <option value="mc">MC</option>
-        <option value="unpaid">Unpaid Leave</option>
-        <option value="emergency">Emergency Leave</option>
-        <option value="leave">Not Decided</option></select></span>
-      <span>Company: <select id="f-company" aria-label="Company">
-        <option value="">All Companies</option>
-        <option value="HF-BP">HF Bored Piles</option>
-        <option value="Hai Fu">Hai Fu Sheet Piles</option></select></span>
-      <span>From <input type="date" id="f-from" aria-label="From date">
-            to <input type="date" id="f-to" aria-label="To date"></span>
+    <div class="ex-bar">
       <span class="tool-search">
-        <input type="search" id="f-text" placeholder="Search worker name or code…"
+        <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5"/><path d="M15.8 15.8 20.5 20.5"/>
+        </svg>
+        <input type="search" id="f-text" placeholder="Search worker or code…"
                aria-label="Search by worker name or code" />
-        <span class="muted" id="f-count"></span>
       </span>
+      <span class="muted" id="f-count"></span>
+      <button type="button" class="btn ex-filter-btn" id="ex-filter-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="lv-filters">Filters</button>
+      <div class="ex-pop" id="lv-filters" role="dialog" aria-label="Filters" hidden>
+        <label>Kind<select id="f-kind" aria-label="Kind of leave">
+          <option value="">All Kinds</option>
+          <option value="annual">Annual Leave</option>
+          <option value="mc">MC</option>
+          <option value="unpaid">Unpaid Leave</option>
+          <option value="emergency">Emergency Leave</option>
+          <option value="leave">Not Decided</option></select></label>
+        <label>Company<select id="f-company" aria-label="Company">
+          <option value="">All Companies</option>
+          <option value="HF-BP">HF Bored Piles Malaysia Sdn Bhd</option>
+          <option value="Hai Fu">Hai Fu Sheet Piles Sdn Bhd</option></select></label>
+        <div class="ex-field"><span class="ex-lab">Period</span>
+          <div class="ex-ranges">
+            <button type="button" data-range="near">Around Today</button>
+            <button type="button" data-range="month">This Month</button>
+            <button type="button" data-range="last">Last Month</button>
+            <button type="button" data-range="all">All Dates</button>
+          </div>
+        </div>
+        <div class="ex-dates">
+          <label>From<input type="date" id="f-from" aria-label="From date"></label>
+          <label>To<input type="date" id="f-to" aria-label="To date"></label>
+        </div>
+      </div>
+      <div class="ex-active" id="ex-active"></div>
     </div>
 
-    <div class="table-wrap table-stack tbl-leave">
-      <table>
-        <thead id="lv-head"></thead>
-        <tbody id="lv-rows"><tr><td colspan="10" class="empty">Loading…</td></tr></tbody>
-      </table>
+    <div id="lv-zone">
+      <div class="table-wrap table-stack tbl-ex">
+        <table>
+          <thead id="lv-head"></thead>
+          <tbody id="lv-rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <!-- the drawer: a leave's detail and its answer, or the Add Leave form -->
+      <aside class="ex-drawer" id="lv-drawer" tabindex="-1" aria-label="Leave" hidden></aside>
     </div>
+    <p class="muted ex-foot" id="lv-foot"></p>
   </main>
-
-  <aside id="lv-drawer" class="lv-drawer" hidden aria-label="Leave"></aside>
 
   <script src="vendor/supabase.js"></script>
   <script src="config.js"></script>
@@ -124,108 +247,277 @@
   <script>
     var esc = UI.esc, escHtml = UI.escHtml;
 
+    var COLS = 6, DASH = "—";
     var KIND = { leave: "Not Decided", mc: "MC", annual: "Annual Leave", unpaid: "Unpaid Leave", emergency: "Emergency Leave" };
+    var ASKED = { leave: "Leave", mc: "MC", annual: "Annual Leave", unpaid: "Unpaid Leave", emergency: "Emergency Leave" };
     var KIND_PICK = [["annual", "Annual Leave"], ["mc", "MC"], ["unpaid", "Unpaid Leave"], ["emergency", "Emergency Leave"]];
-    var COMPANY = { "HF-BP": "HF Bored Piles", "Hai Fu": "Hai Fu Sheet Piles" };
+    var STATUSES = ["pending", "approved", "rejected", "cancelled", "all"];
+    var STATUS_WORD = { pending: "Pending", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled", all: "All" };
 
     var L = {
       rows: [], roster: [], loading: true, loadErr: "",
-      canCreate: false, canApprove: false,
-      status: "approved", kind: "", company: "", from: "", to: "", q: "",
-      panel: null,            // { mode: 'add' | 'cancel' | 'approve' | 'reject', ... } — the side panel
+      canCreate: false, canApprove: false, demo: false,
+      status: "approved", kind: "", company: "", q: "",
+      all: false, from: "", to: "",      // the period: 30 days back to 60 days ahead to begin with, or All Dates
       auto: true,             // the first load opens on Pending when something waits (no status in the address)
+      open: null,             // the leave whose drawer is open (one at a time)
+      openIndex: 0,
+      act: null,              // { id, decision: approve | reject | cancel, kind, note, proofSeen, err, bad, busy }: the answer being given
+      add: null,              // the Add Leave form: { worker, kind, start, end, reason, approve, proofSeen, err, bad, busy }
       ok: "", err: ""
     };
+
+    /* ---------------------------- small helpers ---------------------------- */
 
     function addDays(iso, n) {
       var d = new Date(iso + "T00:00:00Z");
       d.setUTCDate(d.getUTCDate() + n);
       return d.toISOString().slice(0, 10);
     }
+    function monthStart(iso) { return iso.slice(0, 7) + "-01"; }
+    function monthEnd(iso) { return addDays(monthStart(addDays(monthStart(iso), 32)), -1); }
     function weekday(iso) {
       return new Date(iso + "T00:00:00").toLocaleDateString("en-MY", { weekday: "short" });
     }
+    function dayWords(iso) { return weekday(iso) + " " + UI.dstr(iso); }
     function isMissingFunction(e) {
       var code = (e && e.code) || "";
       return code === "PGRST202" || /could not find the function/i.test(String((e && e.message) || ""));
     }
     function byId(id) { return L.rows.filter(function (r) { return r.request_id === id; })[0]; }
-    function hasActs() { return L.canApprove; }
-    function colCount() { return hasActs() ? 10 : 9; }
-    function dayWords(r) {
-      if (r.half_day) return "Half";
+    function dayCount(r) {
+      if (r.half_day) return "Half Day";
       var n = Number(r.days);
-      return isNaN(n) ? "" : String(n);
+      return isNaN(n) || r.days == null ? "" : n + (n === 1 ? " Day" : " Days");
     }
+    function hasProof(r) { return !!(r.has_proof || r.proof_path); }
+    function noProof(r) { return r.leave_type === "mc" && !hasProof(r) && !r.proof_seen; }
+    // an MC with no file is approved only with the office's Proof Seen tick
+    function needsTick(r, kind) { return kind === "mc" && !!r && !hasProof(r) && !r.proof_seen; }
 
-    /* ------------------------------- cells --------------------------------- */
+    /* ------------------------------ the row -------------------------------- */
 
-    function kindChip(r) {
-      var cls = r.leave_type === "mc" ? "lv-kind-mc" : r.leave_type === "leave" ? "lv-kind-open" : "lv-kind";
-      return '<span class="chip ' + cls + '">' + escHtml(KIND[r.leave_type] || UI.label(r.leave_type)) + "</span>";
+    function kindKey(r) { return r.leave_type === "mc" ? "mc" : r.leave_type === "leave" ? "open" : "kind"; }
+    function kindWord(r) { return KIND[r.leave_type] || UI.label(r.leave_type); }
+    // the quiet facts under the kind: when it was asked while it waits, who answered once it is answered
+    function factsOf(r) {
+      var f = [];
+      if (r.status !== "pending") f.push((STATUS_WORD[r.status] || UI.label(r.status)) + (r.reviewed_by_name ? " · " + r.reviewed_by_name : ""));
+      else if (r.created_at) f.push("Asked " + Dash.klDateTime(r.created_at));
+      if ((r.status === "pending" || r.status === "approved") && noProof(r)) f.push("No Proof");
+      else if (r.status === "pending" && r.source === "office") f.push("Entered By Office");
+      return f;
+    }
+    // ONE kind per row, as a small dot and its words; the other facts in grey under it
+    function issueHtml(r, bare) {
+      var more = bare ? "" : factsOf(r).join(" · ");
+      return '<div><span class="ex-issue k-' + kindKey(r) + '"><span class="ex-dot" aria-hidden="true"></span>' +
+             escHtml(kindWord(r)) + "</span>" + (more ? '<span class="ex-more">' + escHtml(more) + "</span>" : "") + "</div>";
     }
     function dateCell(iso) {
-      return iso ? "<div>" + escHtml(UI.dstr(iso)) + '<span class="lv-sub">' + escHtml(weekday(iso)) + "</span></div>" : "";
+      return iso ? '<div class="ex-date">' + escHtml(UI.dstr(iso)) + '<span class="ex-sub">' + escHtml(weekday(iso)) + "</span></div>" : "";
     }
-    function statusCell(r) {
-      var h = UI.badge(r.status);
-      var who = r.reviewed_by_name, when = r.cancelled_at || r.reviewed_at;
-      if (r.status !== "pending" && (who || when)) {
-        h += '<span class="lv-sub">' + (who ? "by " + escHtml(who) : "") + (who && when ? " · " : "") +
-             (when ? escHtml(Dash.klDateTime(when)) : "") + "</span>";
-      }
-      var note = r.status === "cancelled" ? r.cancel_reason : r.review_remarks;
-      if (note) h += '<span class="lv-sub">' + escHtml(note) + "</span>";
-      return "<div>" + h + "</div>";
-    }
-    function proofCell(r) {
-      if (r.proof_path) return '<button type="button" class="lv-link" data-act="proof" data-id="' + esc(r.request_id) + '">View</button>';
-      // the file opens only for the office (leave.manage); another login reads that it exists
-      if (r.has_proof) return "Sent";
-      if (r.proof_seen) return "Seen" + (r.proof_seen_by_name ? '<span class="lv-sub">' + escHtml(r.proof_seen_by_name) + "</span>" : "");
-      if (r.leave_type === "mc") return '<span class="lv-noproof">None</span>';
-      return "";
-    }
-    function actsCell(r) {
-      var h = "";
-      if (L.canApprove && r.status === "pending") {
-        h += '<button type="button" class="btn lv-approve" data-act="approve" data-id="' + esc(r.request_id) + '">Approve</button>' +
-             '<button type="button" class="btn" data-act="reject" data-id="' + esc(r.request_id) + '">Reject</button>';
-      }
-      if (L.canApprove && r.status === "approved") {
-        h += '<button type="button" class="btn" data-act="cancel" data-id="' + esc(r.request_id) + '">Cancel</button>';
-      }
-      return '<td><div class="lv-acts">' + h + "</div></td>";
+    function rowHtml(r) {
+      var open = L.open === r.request_id, days = dayCount(r);
+      return '<tr class="ex-row lv-row' + (open ? " ex-open" : "") + '" data-id="' + esc(r.request_id) + '" tabindex="0" aria-selected="' + open + '"' +
+             ' title="' + esc([r.employee_code, r.company_code].filter(Boolean).join(" · ")) + '">' +
+          UI.td("Worker / Site", '<div class="ex-who"><b>' + escHtml(r.full_name || DASH) + "</b>" +
+            '<span class="ex-sub">' + escHtml(r.project_name || DASH) + "</span></div>", "wrap") +
+          UI.td("From", dateCell(r.start_date)) +
+          UI.td("To", dateCell(r.end_date)) +
+          UI.td("Days", days ? escHtml(days) : '<span class="muted">' + DASH + "</span>", "ex-dur") +
+          UI.td("Leave", issueHtml(r), "wrap") +
+          '<td class="ex-chev" aria-hidden="true">&rsaquo;</td>' +
+        "</tr>";
     }
 
-    function rowHtml(r) {
-      return '<tr data-id="' + esc(r.request_id) + '">' +
-        UI.td("Employee Code", escHtml(r.employee_code || "")) +
-        UI.td("Worker", "<div><b>" + escHtml(r.full_name || "—") + "</b>" +
-          (r.reason ? '<span class="lv-sub">' + escHtml(r.reason) + "</span>" : "") + "</div>", "wrap") +
-        UI.td("Company", escHtml(COMPANY[r.company_code] || r.company_code || "")) +
-        UI.td("Site", escHtml(r.project_name || ""), "wrap") +
-        UI.td("Kind", kindChip(r) + (r.source === "office" ? '<span class="lv-sub">Entered By Office</span>' : "")) +
-        UI.td("From", dateCell(r.start_date)) +
-        UI.td("To", dateCell(r.end_date)) +
-        UI.td("Days", escHtml(dayWords(r)), "lv-num") +
-        UI.td("Status", statusCell(r), "wrap") +
-        UI.td("Proof", proofCell(r)) +
-        (hasActs() ? actsCell(r) : "") +
-      "</tr>";
+    /* ------------------------------ the drawer ----------------------------- */
+
+    function kv(label, valueHtml) { return '<div class="ex-kv"><span>' + escHtml(label) + "</span>" + valueHtml + "</div>"; }
+    function drawerTop(title) {
+      return '<div class="ex-dh"><h2>' + escHtml(title) + "</h2>" +
+             '<button type="button" class="ex-dx" data-drawer-close aria-label="Close">&times;</button></div>';
+    }
+    function proofHtml(r) {
+      // the file opens only for the office (leave.manage); another login reads that it exists
+      if (r.proof_path) return '<button type="button" class="section-link lv-link" data-act="proof" data-id="' + esc(r.request_id) + '">View Proof</button>';
+      if (r.has_proof) return "<b>Sent</b>";
+      if (r.proof_seen) return "<b>Seen" + (r.proof_seen_by_name ? " · " + escHtml(r.proof_seen_by_name) : "") + "</b>";
+      if (r.leave_type === "mc") return '<b class="lv-warn">None</b>';
+      return "";
+    }
+    // the answers this login may give, as boxes of one size
+    function optionsOf(r) {
+      if (!L.canApprove) return [];
+      if (r.status === "pending") {
+        return [{ act: "approve", label: "Approve", right: dayCount(r), sub: r.leave_type === "leave" ? "Pick The Kind" : (KIND[r.leave_type] || "") },
+                { act: "reject", label: "Reject", right: "", sub: "Reason Required" }];
+      }
+      // an approved leave can be cancelled (no "change kind": a wrong kind is cancelled and
+      // entered again, so the trail shows both; owner, 14 Nov 2026)
+      if (r.status === "approved") return [{ act: "cancel", label: "Cancel Leave", right: "", sub: "Reason Required" }];
+      return [];
+    }
+    function settleHtml(r) {
+      var opts = optionsOf(r);
+      if (!opts.length) return L.canApprove ? "" : '<p class="ex-quiet">View Only</p>';
+      var a = L.act && L.act.id === r.request_id ? L.act.decision : "";
+      return '<p class="ex-h">Decision</p><div class="ex-opts">' + opts.map(function (o) {
+        var on = a === o.act;
+        return '<button type="button" class="ex-opt' + (on ? " on" : "") + '" data-act="' + o.act + '" data-id="' + esc(r.request_id) + '" aria-pressed="' + on + '">' +
+               '<span class="sg-l">' + escHtml(o.label) + '</span><span class="sg-t">' + escHtml(o.right || "") + "</span>" +
+               '<span class="sg-s">' + escHtml(o.sub || "") + "</span></button>";
+      }).join("") + "</div>" + (a ? confirmHtml(r) : "");
+    }
+    // the fields of the chosen answer, under the boxes
+    function confirmHtml(r) {
+      var c = L.act, approve = c.decision === "approve", cancel = c.decision === "cancel";
+      var hint = approve ? "The days are recorded as this kind of leave." : cancel ? "The leave is cancelled; the worker reads the reason." : "The worker reads the reason.";
+      var extra = "";
+      if (approve) {
+        extra = '<label>Kind<select id="p-kind"' + (c.bad === "kind" ? ' aria-invalid="true"' : "") + (c.busy ? " disabled" : "") + ">" +
+                  (c.kind ? "" : '<option value="">Pick The Kind</option>') +
+                  KIND_PICK.map(function (k) {
+                    return '<option value="' + k[0] + '"' + (c.kind === k[0] ? " selected" : "") + ">" + k[1] + "</option>";
+                  }).join("") + "</select></label>";
+        if (needsTick(r, c.kind)) {
+          extra += '<label class="lv-tick"><input type="checkbox" id="p-proof"' + (c.proofSeen ? " checked" : "") + (c.busy ? " disabled" : "") + "> Proof Seen</label>";
+        }
+      }
+      return '<div class="ex-confirm" role="group" aria-label="Confirm">' + extra +
+          "<label>" + (approve ? "Note (optional)" : "Reason (required)") +
+            '<input type="text" id="p-note" maxlength="500" autocomplete="off" value="' + esc(c.note) + '"' +
+            (c.bad === "note" ? ' aria-invalid="true"' : "") + (c.busy ? " disabled" : "") + "></label>" +
+          '<button type="button" class="btn btn-primary" data-act="confirm" title="' + esc(hint) + '"' + (c.busy ? " disabled" : "") + ">" +
+            (c.busy ? "Saving…" : approve ? "Approve" : cancel ? "Cancel Leave" : "Reject") + "</button>" +
+          '<button type="button" class="btn" data-act="putaway"' + (c.busy ? " disabled" : "") + ">" + (cancel ? "Close" : "Cancel") + "</button>" +
+          '<div class="ex-confirm-err dr-err" role="alert">' + escHtml(c.err || "") + "</div>" +
+        "</div>";
+    }
+    function rowDrawerHtml(r) {
+      var reviewed = r.status !== "pending", settle = settleHtml(r), proof = proofHtml(r);
+      var cell = function (label, big, small) {
+        return "<div><span>" + label + "</span>" + (big ? "<b>" + escHtml(big) + "</b>" : '<b class="is-none">' + DASH + "</b>") +
+               (small ? "<i>" + escHtml(small) + "</i>" : "") + "</div>";
+      };
+      var when = r.cancelled_at || r.reviewed_at, note = r.status === "cancelled" ? r.cancel_reason : r.review_remarks;
+      return '<div class="ex-panel">' + drawerTop(r.full_name || DASH) +
+        '<p class="ex-dsub">' + escHtml([r.employee_code, r.company_code, r.project_name || ""].filter(Boolean).join(" · ")) + "</p>" +
+        issueHtml(r, true) +
+        '<div class="ex-dsec">' +
+          '<p class="ex-dday">' + escHtml(dayWords(r.start_date) + (r.end_date && r.end_date !== r.start_date ? " to " + dayWords(r.end_date) : "")) + "</p>" +
+          '<div class="ex-dpun">' + cell("From", UI.dstr(r.start_date), weekday(r.start_date)) +
+            cell("To", UI.dstr(r.end_date || r.start_date), weekday(r.end_date || r.start_date)) +
+            cell("Days", r.half_day ? "Half" : String(r.days == null ? "" : r.days), "") + "</div>" +
+          (r.created_at ? kv("Asked On", "<b>" + escHtml(Dash.klDateTime(r.created_at)) + "</b>") : "") +
+          (r.requested_type && r.requested_type !== r.leave_type ? kv("Asked As", "<b>" + escHtml(ASKED[r.requested_type] || UI.label(r.requested_type)) + "</b>") : "") +
+          (r.source === "office" ? kv("Entered By", "<b>Office</b>") : "") +
+          (proof ? kv("Proof", proof) : "") +
+          '<div class="ex-kv ex-kv-note"><span>Worker’s Reason</span>' +
+            (r.reason ? "<p>" + escHtml(r.reason) + "</p>" : '<p class="is-none">None Given</p>') + "</div>" +
+        "</div>" +
+        (reviewed ? '<div class="ex-dsec"><p class="ex-h">Answer</p>' +
+          kv("Status", "<b>" + escHtml(STATUS_WORD[r.status] || UI.label(r.status)) + "</b>") +
+          (r.reviewed_by_name ? kv("By", "<b>" + escHtml(r.reviewed_by_name) + "</b>") : "") +
+          (when ? kv("On", "<b>" + escHtml(Dash.klDateTime(when)) + "</b>") : "") +
+          (note ? '<div class="ex-kv ex-kv-note"><span>Office Note</span><p>' + escHtml(note) + "</p></div>" : "") +
+        "</div>" : "") +
+        (settle ? '<div class="ex-dsec">' + settle + "</div>" : "") +
+      "</div>";
+    }
+
+    // Add Leave: the office enters leave for a worker
+    function addHtml() {
+      var p = L.add;
+      return '<div class="ex-panel">' + drawerTop("Add Leave") + '<div class="ex-dsec"><div class="dr-form">' +
+        '<label class="wide">Worker<input type="text" id="a-worker" list="a-workers" autocomplete="off" value="' + esc(p.worker) + '"' +
+          (p.bad === "worker" ? ' aria-invalid="true"' : "") + ' placeholder="Name or employee code"></label>' +
+        '<datalist id="a-workers">' + L.roster.map(function (w) {
+          return '<option value="' + esc(w.label) + '"></option>';
+        }).join("") + "</datalist>" +
+        '<label class="wide">Kind<select id="a-kind">' + KIND_PICK.map(function (k) {
+          return '<option value="' + k[0] + '"' + (p.kind === k[0] ? " selected" : "") + ">" + k[1] + "</option>";
+        }).join("") + "</select></label>" +
+        '<label>From<input type="date" id="a-start" value="' + esc(p.start) + '"' + (p.bad === "dates" ? ' aria-invalid="true"' : "") + "></label>" +
+        '<label>To<input type="date" id="a-end" value="' + esc(p.end) + '"' + (p.bad === "dates" ? ' aria-invalid="true"' : "") + "></label>" +
+        '<label class="wide">Reason<input type="text" id="a-reason" maxlength="500" autocomplete="off" value="' + esc(p.reason) + '"></label>' +
+        (L.canApprove ? '<label class="check wide"><input type="checkbox" id="a-approve"' + (p.approve ? " checked" : "") + "> Approved</label>" : "") +
+        (p.kind === "mc" && p.approve ? '<label class="check wide"><input type="checkbox" id="a-proof"' + (p.proofSeen ? " checked" : "") + "> Proof Seen</label>" : "") +
+        '<div class="dr-err" role="alert">' + escHtml(p.err || "") + "</div>" +
+        '<div class="acts"><button type="button" class="btn btn-primary" data-act="save"' + (p.busy ? " disabled" : "") + ">" +
+          (p.busy ? "Saving…" : "Add Leave") + '</button><button type="button" class="btn" data-drawer-close' + (p.busy ? " disabled" : "") + ">Cancel</button></div>" +
+      "</div></div></div>";
+    }
+
+    function renderDrawer(focusId) {
+      var el = document.getElementById("lv-drawer"), r = L.open ? byId(L.open) : null;
+      if (!L.add && !r) { if (!el.hidden) { el.hidden = true; el.innerHTML = ""; } return; }
+      var key = L.add ? "add" : L.open, top = el.scrollTop, was = el.getAttribute("data-key");
+      el.innerHTML = L.add ? addHtml() : rowDrawerHtml(r);
+      el.hidden = false; el.setAttribute("data-key", key);
+      el.scrollTop = was === key ? top : 0;            // the same thing redrawn keeps its place
+      var f = focusId && document.getElementById(focusId);
+      if (f) f.focus();
+    }
+    function rowEl(id) {
+      return document.querySelector('tr.ex-row[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+    }
+    function busy() { return (L.act && L.act.busy) || (L.add && L.add.busy); }
+    // close the drawer and hand the focus back to the row it came from
+    function closeDrawer() {
+      if (busy()) return;
+      var id = L.open;
+      L.open = null; L.act = null; L.add = null;
+      renderRows();
+      var tr = id ? rowEl(id) : null;
+      if (tr) tr.focus();
+    }
+    // after an answer: the leave that now stands where the answered one stood
+    function openNext() {
+      var rows = visibleRows();
+      if (rows.length) togglePanel(rows[Math.min(L.openIndex || 0, rows.length - 1)].request_id);
     }
 
     /* ------------------------------- render -------------------------------- */
 
-    function visibleRows() {
+    // kind, company and search narrow the whole page; the status buttons narrow the list
+    function matchesFilters(r) {
+      if (L.kind && r.leave_type !== L.kind) return false;
+      if (L.company && (r.company_code || "") !== L.company) return false;
       var q = L.q.trim().toLowerCase();
-      return L.rows.filter(function (r) {
-        if (L.status !== "all" && r.status !== L.status) return false;
-        if (L.kind && r.leave_type !== L.kind) return false;
-        if (L.company && (r.company_code || "") !== L.company) return false;
-        if (q && (String(r.full_name || "") + " " + String(r.employee_code || "")).toLowerCase().indexOf(q) === -1) return false;
-        return true;
-      });
+      if (q && (String(r.full_name || "") + " " + String(r.employee_code || "")).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    }
+    function visibleRows() {
+      return L.rows.filter(function (r) { return matchesFilters(r) && (L.status === "all" || r.status === L.status); });
+    }
+    function countOf(status) {
+      return L.rows.filter(function (r) { return matchesFilters(r) && (status === "all" || r.status === status); }).length;
+    }
+
+    function renderStats() {
+      var dash = L.loading || L.loadErr;
+      document.getElementById("lv-controls").innerHTML = STATUSES.map(function (s) {
+        var on = L.status === s;
+        return '<button type="button" class="ex-type' + (on ? " on active" : "") + '" data-status="' + s + '" aria-pressed="' + on + '">' +
+               STATUS_WORD[s] + " <b>" + (dash ? "–" : countOf(s)) + "</b></button>";
+      }).join("");
+      renderActive();
+    }
+    function nearPeriod() {
+      var today = Dash.todayKL();
+      return !L.all && L.from === addDays(today, -30) && L.to === addDays(today, 60);
+    }
+    // what the Filters box holds, said under the bar; Clear puts them all back
+    function renderActive() {
+      var el = document.getElementById("ex-active"), btn = document.getElementById("ex-filter-btn"), tags = [];
+      if (L.kind) tags.push(KIND[L.kind] || L.kind);
+      if (L.company) tags.push(L.company === "HF-BP" ? "HF Bored Piles" : L.company);
+      if (L.all) tags.push("All Dates");
+      else if (!nearPeriod()) tags.push(UI.dstr(L.from) + " to " + UI.dstr(L.to));
+      el.innerHTML = tags.length ? tags.map(function (t) { return '<span class="ex-tag">' + escHtml(t) + "</span>"; }).join("") +
+        '<button type="button" class="section-link" data-filters-clear style="border:0;background:none;cursor:pointer">Clear</button>' : "";
+      btn.innerHTML = "Filters" + (tags.length ? " <b>" + tags.length + "</b>" : "");
     }
 
     function renderBanner() {
@@ -236,44 +528,54 @@
         h = UI.errorBanner(L.loadErr);
       }
       if (L.err) h += '<div class="banner banner-red">' + escHtml(L.err) + "</div>";
-      if (L.ok) h += UI.okBanner(L.ok);
+      if (L.ok) {
+        h += '<div class="banner banner-green">' + escHtml(L.ok) +
+             (L.status === "pending" && !L.open && !L.add && visibleRows().length ? '<button type="button" class="btn ex-next" data-act="next">Next Pending</button>' : "") + "</div>";
+      }
       document.getElementById("error").innerHTML = h;
     }
 
     function renderRows() {
-      var tbody = document.getElementById("lv-rows"), n = colCount();
-      var btns = document.querySelectorAll("#lv-controls button[data-status]");
-      for (var i = 0; i < btns.length; i++) {
-        var s = btns[i].getAttribute("data-status");
-        btns[i].classList.toggle("active", s === L.status);
-        if (!btns[i].getAttribute("data-label")) btns[i].setAttribute("data-label", btns[i].textContent);
-        var c = s === "all" ? L.rows.length : L.rows.filter(function (r) { return r.status === s; }).length;
-        btns[i].textContent = btns[i].getAttribute("data-label") + (L.loading || L.loadErr ? "" : " " + c);
-      }
-      if (L.loading) { tbody.innerHTML = UI.loadingRow(n); return; }
-      if (L.loadErr) { tbody.innerHTML = UI.emptyRow(n, "Nothing to show."); return; }
+      var tbody = document.getElementById("lv-rows"), count = document.getElementById("f-count"), foot = document.getElementById("lv-foot");
+      if (L.loading) { tbody.innerHTML = UI.loadingRow(COLS); count.textContent = ""; foot.textContent = ""; renderDrawer(); return; }
+      if (L.loadErr) { tbody.innerHTML = UI.emptyRow(COLS, "Nothing to show."); foot.textContent = ""; renderDrawer(); return; }
       var rows = visibleRows();
-      document.getElementById("f-count").textContent = L.q.trim() ? rows.length + " shown" : "";
-      tbody.innerHTML = rows.length ? rows.map(rowHtml).join("") : UI.emptyRow(n, "No Leave In These Dates");
+      count.textContent = L.q.trim() ? rows.length + " shown" : "";
+      foot.textContent = L.rows.length ? "Click a row to open it. Pending requests are shown whatever the dates." : "";
+      tbody.innerHTML = rows.length ? rows.map(rowHtml).join("")
+        : UI.emptyRow(COLS, L.q.trim() ? "No leave from a worker matching “" + L.q.trim() + "”." : L.status === "pending" ? "Nothing waiting." : "No Leave In These Dates");
+      renderDrawer();
     }
 
     function renderHead() {
       document.getElementById("lv-head").innerHTML =
-        "<tr><th>Employee Code</th><th>Worker</th><th>Company</th><th>Site</th><th>Kind</th>" +
-        "<th>From</th><th>To</th><th class=\"lv-num\">Days</th><th>Status</th><th>Proof</th>" + (hasActs() ? "<th></th>" : "") + "</tr>";
+        '<tr><th>Worker / Site</th><th>From</th><th>To</th><th class="ex-dur-h">Days</th><th>Leave</th><th></th></tr>';
     }
 
-    function render() { renderBanner(); renderRows(); }
+    function render() { renderStats(); renderBanner(); renderRows(); }
+
+    // the range buttons and the date boxes say which period is on
+    function syncControls() {
+      var today = Dash.todayKL(), lastEnd = addDays(monthStart(today), -1);
+      var is = function (f, t) { return !L.all && L.from === f && L.to === t; };
+      var on = { all: L.all, near: nearPeriod(), month: is(monthStart(today), monthEnd(today)), last: is(monthStart(lastEnd), lastEnd) };
+      Array.prototype.forEach.call(document.querySelectorAll("#lv-filters button[data-range]"), function (b) {
+        b.classList.toggle("active", !!on[b.getAttribute("data-range")]);
+      });
+      document.getElementById("f-from").value = L.all ? "" : L.from;
+      document.getElementById("f-to").value = L.all ? "" : L.to;
+    }
 
     /* -------------------------------- data --------------------------------- */
 
     var loadSeq = 0;
+    // quiet = keep the current rows on screen while refreshing (after a save)
     async function load(quiet) {
       var my = ++loadSeq;
       if (!quiet) { L.loading = true; render(); }
       try {
         var res = await Promise.all([
-          Dash.getLeaveList({ from: L.from || null, to: L.to || null }),
+          Dash.getLeaveList({ from: L.all ? null : (L.from || null), to: L.all ? null : (L.to || null) }),
           Dash.getLeaveList({ status: "pending" })          // a pending request is never out of sight
         ]);
         if (my !== loadSeq) return;
@@ -295,6 +597,9 @@
         L.loadErr = isMissingFunction(e) ? "missing" : ((e && e.message) || String(e));
       }
       L.loading = false;
+      // an answered leave leaves the list on screen: its drawer goes with it
+      if (L.open && !visibleRows().some(function (r) { return r.request_id === L.open; })) { L.open = null; L.act = null; }
+      if (L.act && !byId(L.act.id)) L.act = null;
       render();
       // the Leave tab's count follows the list (an answer just given is taken off at once)
       var badge = document.getElementById("att-n-leave");
@@ -304,180 +609,134 @@
       }
     }
 
-    /* ----------------------------- the side panel -------------------------- */
+    /* ------------------------------- actions ------------------------------- */
 
-    function closePanel() {
-      if (L.panel && L.panel.busy) return;
-      L.panel = null;
-      document.getElementById("lv-drawer").hidden = true;
+    // the row's drawer: one open at a time
+    function togglePanel(id) {
+      if (busy()) return;
+      if (L.open === id && !L.add) { closeDrawer(); return; }
+      if (!byId(id)) return;
+      L.add = null; L.open = id; L.act = null;
+      L.openIndex = Math.max(0, visibleRows().map(function (r) { return r.request_id; }).indexOf(id));
+      L.ok = ""; L.err = "";
+      renderBanner(); renderRows();
+      document.getElementById("lv-drawer").focus({ preventScroll: true });
     }
 
-    function panelTop(title) {
-      return '<div class="dr-top"><h2>' + escHtml(title) + '</h2><button type="button" class="btn dr-close" data-act="close" aria-label="Close" title="Close">×</button></div>';
-    }
-
-    function addPanelHtml() {
-      var p = L.panel, one = p.start && p.start === p.end;
-      return panelTop("Add Leave") + '<div class="dr-form">' +
-        '<label class="wide">Worker<input type="text" id="a-worker" list="a-workers" autocomplete="off" value="' + esc(p.worker) + '"' +
-          (p.bad === "worker" ? ' aria-invalid="true"' : "") + ' placeholder="Name or employee code"></label>' +
-        '<datalist id="a-workers">' + L.roster.map(function (w) {
-          return '<option value="' + esc(w.label) + '"></option>';
-        }).join("") + "</datalist>" +
-        '<label class="wide">Kind<select id="a-kind">' + KIND_PICK.map(function (k) {
-          return '<option value="' + k[0] + '"' + (p.kind === k[0] ? " selected" : "") + ">" + k[1] + "</option>";
-        }).join("") + "</select></label>" +
-        '<label>From<input type="date" id="a-start" value="' + esc(p.start) + '"' + (p.bad === "dates" ? ' aria-invalid="true"' : "") + "></label>" +
-        '<label>To<input type="date" id="a-end" value="' + esc(p.end) + '"' + (p.bad === "dates" ? ' aria-invalid="true"' : "") + "></label>" +
-        '<label class="check wide"><input type="checkbox" id="a-half"' + (p.half && one ? " checked" : "") + (one ? "" : " disabled") + "> Half Day</label>" +
-        '<label class="wide">Reason<input type="text" id="a-reason" maxlength="500" autocomplete="off" value="' + esc(p.reason) + '"></label>' +
-        (L.canApprove ? '<label class="check wide"><input type="checkbox" id="a-approve"' + (p.approve ? " checked" : "") + "> Approved</label>" : "") +
-        (p.kind === "mc" && p.approve ? '<label class="check wide"><input type="checkbox" id="a-proof"' + (p.proofSeen ? " checked" : "") + "> Proof Seen</label>" : "") +
-        '<div class="dr-err" role="alert">' + escHtml(p.err || "") + "</div>" +
-        '<div class="acts"><button type="button" class="btn btn-primary" data-act="save"' + (p.busy ? " disabled" : "") + ">" +
-          (p.busy ? "Saving…" : "Add Leave") + '</button><button type="button" class="btn" data-act="close"' + (p.busy ? " disabled" : "") + ">Cancel</button></div>" +
-      "</div>";
-    }
-
-    function cancelPanelHtml() {
-      var p = L.panel, r = byId(p.id) || {};
-      return panelTop("Cancel Leave") + '<div class="dr-form">' +
-        '<p class="dr-what"><b>' + escHtml(r.full_name || "") + "</b> · " + escHtml(KIND[r.leave_type] || "") + " · " +
-          escHtml(UI.dstr(r.start_date)) + (r.end_date !== r.start_date ? " to " + escHtml(UI.dstr(r.end_date)) : "") + "</p>" +
-        '<label class="wide">Reason<input type="text" id="c-note" maxlength="500" autocomplete="off" value="' + esc(p.note) + '"' +
-          (p.bad === "note" ? ' aria-invalid="true"' : "") + "></label>" +
-        '<div class="dr-err" role="alert">' + escHtml(p.err || "") + "</div>" +
-        '<div class="acts"><button type="button" class="btn btn-danger" data-act="save"' + (p.busy ? " disabled" : "") + ">" +
-          (p.busy ? "Saving…" : "Cancel Leave") + '</button><button type="button" class="btn" data-act="close"' + (p.busy ? " disabled" : "") + ">Close</button></div>" +
-      "</div>";
-    }
-
-    // Approve (with the kind; an MC with no file asks for the Proof Seen tick) or Reject (with the reason)
-    function needsTick(r, kind) { return kind === "mc" && !!r && !(r.has_proof || r.proof_path) && !r.proof_seen; }
-    function answerPanelHtml() {
-      var p = L.panel, r = byId(p.id) || {}, approve = p.mode === "approve";
-      var days = r.half_day ? "Half Day" : (Number(r.days) === 1 ? "1 Day" : (r.days == null ? "" : r.days + " Days"));
-      return panelTop(approve ? "Approve Leave" : "Reject Leave") + '<div class="dr-form">' +
-        '<p class="dr-what"><b>' + escHtml(r.full_name || "") + "</b> · " + escHtml(r.leave_type === "leave" ? "Leave" : (KIND[r.leave_type] || "")) + " · " +
-          escHtml(UI.dstr(r.start_date)) + (r.end_date !== r.start_date ? " to " + escHtml(UI.dstr(r.end_date)) : "") + (days ? " · " + escHtml(days) : "") + "</p>" +
-        (r.reason ? '<label class="wide">Worker’s Reason<span class="dr-read">' + escHtml(r.reason) + "</span></label>" : "") +
-        (approve ? '<label class="wide">Kind<select id="p-kind"' + (p.bad === "kind" ? ' aria-invalid="true"' : "") + ">" +
-            (p.kind ? "" : '<option value="">Pick The Kind</option>') + KIND_PICK.map(function (k) {
-              return '<option value="' + k[0] + '"' + (p.kind === k[0] ? " selected" : "") + ">" + k[1] + "</option>";
-            }).join("") + "</select></label>" : "") +
-        (approve && needsTick(r, p.kind) ? '<label class="check wide"><input type="checkbox" id="p-proof"' + (p.proofSeen ? " checked" : "") + "> Proof Seen</label>" : "") +
-        '<label class="wide">' + (approve ? "Note (optional)" : "Reason") + '<input type="text" id="p-note" maxlength="500" autocomplete="off" value="' + esc(p.note) + '"' +
-          (p.bad === "note" ? ' aria-invalid="true"' : "") + "></label>" +
-        '<div class="dr-err" role="alert">' + escHtml(p.err || "") + "</div>" +
-        '<div class="acts"><button type="button" class="btn ' + (approve ? "btn-primary" : "btn-danger") + '" data-act="save"' + (p.busy ? " disabled" : "") + ">" +
-          (p.busy ? "Saving…" : approve ? "Approve" : "Reject") + '</button><button type="button" class="btn" data-act="close"' + (p.busy ? " disabled" : "") + ">Cancel</button></div>" +
-      "</div>";
-    }
-
-    function renderPanel(focusId) {
-      var el = document.getElementById("lv-drawer");
-      if (!L.panel) { el.hidden = true; return; }
-      el.innerHTML = L.panel.mode === "add" ? addPanelHtml() : L.panel.mode === "cancel" ? cancelPanelHtml() : answerPanelHtml();
-      el.hidden = false;
-      var f = focusId && document.getElementById(focusId);
-      if (f) f.focus();
-    }
-
-    // keep what is typed when the panel redraws
-    function readPanel() {
-      var p = L.panel;
-      if (!p) return;
-      function v(id) { var el = document.getElementById(id); return el ? el.value : ""; }
-      function c(id, was) { var el = document.getElementById(id); return el ? el.checked : was; }
-      if (p.mode === "add") {
-        p.worker = v("a-worker"); p.kind = v("a-kind") || p.kind; p.start = v("a-start"); p.end = v("a-end");
-        p.reason = v("a-reason"); p.half = c("a-half", p.half); p.approve = c("a-approve", p.approve); p.proofSeen = c("a-proof", p.proofSeen);
-      } else if (p.mode === "cancel") {
-        p.note = v("c-note");
-      } else {
-        p.note = v("p-note"); p.proofSeen = c("p-proof", p.proofSeen);
-        if (p.mode === "approve") p.kind = v("p-kind");
-      }
-    }
-
-    function openAdd() {
-      var today = Dash.todayKL();
-      L.panel = { mode: "add", worker: "", kind: "annual", start: today, end: today, half: false, reason: "",
-                  approve: L.canApprove, proofSeen: false, err: "", bad: "", busy: false };
-      L.ok = ""; L.err = ""; renderBanner();
-      renderPanel("a-worker");
-    }
-    function openCancel(id) {
-      L.panel = { mode: "cancel", id: id, note: "", err: "", bad: "", busy: false };
-      L.ok = ""; L.err = ""; renderBanner();
-      renderPanel("c-note");
-    }
-
-    function openAnswer(id, mode) {
+    function openAct(id, decision) {
+      if (busy()) return;
       var r = byId(id);
       if (!r) return;
-      // the kind starts empty when the worker asked for plain Leave
-      L.panel = { mode: mode, id: id, kind: r.leave_type !== "leave" ? r.leave_type : "", note: "", proofSeen: false, err: "", bad: "", busy: false };
-      L.ok = ""; L.err = ""; renderBanner();
-      renderPanel(mode === "approve" && !L.panel.kind ? "p-kind" : "p-note");
+      if (L.act && L.act.id === id && L.act.decision === decision) {
+        L.act = null;                    // pressing the same box again closes it
+      } else {
+        // the kind starts empty when the worker asked for plain Leave
+        L.act = { id: id, decision: decision, kind: r.leave_type !== "leave" ? r.leave_type : "", note: L.act && L.act.id === id ? L.act.note : "",
+                  proofSeen: false, err: "", bad: "", busy: false };
+      }
+      L.open = id; L.ok = ""; L.err = "";
+      renderBanner(); renderRows();
+      if (L.act) renderDrawer(decision === "approve" && !L.act.kind ? "p-kind" : "p-note");
     }
 
-    async function savePanel() {
-      var p = L.panel;
-      if (!p || p.busy) return;
-      readPanel();
-      p.err = ""; p.bad = "";
+    // keep what is typed when the drawer redraws
+    function readFields() {
+      function v(id) { var el = document.getElementById(id); return el ? el.value : ""; }
+      function c(id, was) { var el = document.getElementById(id); return el ? el.checked : was; }
+      if (L.add) {
+        var p = L.add;
+        p.worker = v("a-worker"); p.kind = v("a-kind") || p.kind; p.start = v("a-start"); p.end = v("a-end");
+        p.reason = v("a-reason"); p.approve = c("a-approve", p.approve); p.proofSeen = c("a-proof", p.proofSeen);
+      } else if (L.act) {
+        L.act.note = v("p-note"); L.act.proofSeen = c("p-proof", L.act.proofSeen);
+        if (L.act.decision === "approve") L.act.kind = v("p-kind");
+      }
+    }
+
+    async function submitAct() {
+      var c = L.act;
+      if (!c || c.busy) return;
+      readFields();
+      var r = byId(c.id), note = String(c.note || "").trim();
+      if (!r) { L.act = null; renderRows(); return; }
+      c.err = ""; c.bad = "";
       var call;
-      if (p.mode === "add") {
-        var w = L.roster.filter(function (x) { return x.label === p.worker.trim(); })[0];
-        if (!w) { p.bad = "worker"; p.err = "Pick a worker from the list."; renderPanel("a-worker"); return; }
-        if (!p.start || !p.end || p.end < p.start) { p.bad = "dates"; p.err = "Check the dates."; renderPanel("a-start"); return; }
-        if (p.kind === "mc" && p.approve && !p.proofSeen) { p.err = "An MC needs its proof — tick Proof Seen, or untick Approved."; renderPanel(); return; }
-        call = function () {
-          return Dash.addLeave({ staffId: w.staff_id, type: p.kind, start: p.start, end: p.end,
-                                 halfDay: p.half && p.start === p.end, reason: p.reason.trim(), approve: p.approve, proofSeen: p.proofSeen });
-        };
-      } else if (p.mode === "cancel") {
-        if (!p.note.trim()) { p.bad = "note"; p.err = "Write why the leave is cancelled."; renderPanel("c-note"); return; }
-        call = function () { return Dash.cancelLeave(p.id, p.note.trim()); };
-      } else if (p.mode === "approve") {
-        if (!p.kind) { p.bad = "kind"; p.err = "Pick the kind of leave."; renderPanel("p-kind"); return; }
-        var tick = needsTick(byId(p.id), p.kind);
-        if (tick && !p.proofSeen) { p.err = "An MC needs its proof — tick Proof Seen if the slip was shown to you."; renderPanel(); return; }
+      if (c.decision === "approve") {
+        if (!c.kind) { c.bad = "kind"; c.err = "Pick the kind of leave."; renderDrawer("p-kind"); return; }
+        var tick = needsTick(r, c.kind);
+        if (tick && !c.proofSeen) { c.err = "An MC needs its proof — tick Proof Seen if the slip was shown to you."; renderDrawer(); return; }
         call = async function () {
           if (tick) {
-            var seen = await Dash.setLeaveProofSeen(p.id, true);
+            var seen = await Dash.setLeaveProofSeen(c.id, true);
             if (seen && seen.ok === false) return seen;
           }
-          return Dash.approveLeave(p.id, p.kind, p.note.trim() || null);
+          return Dash.approveLeave(c.id, c.kind, note || null);
         };
+      } else if (c.decision === "reject") {
+        if (!note) { c.bad = "note"; c.err = "Write a short reason — the worker reads it."; renderDrawer("p-note"); return; }
+        call = function () { return Dash.rejectLeave(c.id, note); };
       } else {
-        if (!p.note.trim()) { p.bad = "note"; p.err = "Write a short reason — the worker reads it."; renderPanel("p-note"); return; }
-        call = function () { return Dash.rejectLeave(p.id, p.note.trim()); };
+        if (!note) { c.bad = "note"; c.err = "Write why the leave is cancelled."; renderDrawer("p-note"); return; }
+        call = function () { return Dash.cancelLeave(c.id, note); };
       }
-      p.busy = true; renderPanel();
+      c.busy = true; renderDrawer();
       var res;
       try { res = await call(); }
-      catch (e) { p.busy = false; p.err = (e && e.message) || String(e); renderPanel(); return; }
-      p.busy = false;
+      catch (e) { c.busy = false; c.err = (e && e.message) || String(e); renderDrawer("p-note"); return; }
+      c.busy = false;
       if (!res || res.ok === false) {
-        p.err = (res && (res.message || res.code)) || "The server did not answer.";
+        var msg = (res && (res.message || res.code)) || "The server did not answer.";
         // the request moved on under us (answered by someone else): say so up top, show where it is now
-        if (res && (p.mode === "approve" || p.mode === "reject") && (res.code === "already_reviewed" || res.code === "not_found")) {
-          L.panel = null; renderPanel(); L.err = p.err; L.ok = ""; await load(true);
+        if (res && (res.code === "already_reviewed" || res.code === "not_found" || res.code === "not_cancellable")) {
+          L.act = null; L.err = msg; L.ok = "";
+          await load(true);
           return;
         }
-        renderPanel();
+        c.err = msg; renderDrawer("p-note");
         return;
       }
-      L.panel = null; renderPanel();
-      L.ok = res.message || "Saved."; L.err = "";
-      // a new entry may fall outside the status on screen: show it. An answer keeps the list where it
-      // is, so the next pending request is the next row.
-      if ((p.mode === "add" || p.mode === "cancel") && res.status && res.status !== L.status && L.status !== "all") L.status = res.status;
+      L.act = null; L.open = null; L.err = "";      // answered: the drawer closes, as on the other two pages
+      L.ok = res.message || (c.decision === "approve" ? "Leave approved." : c.decision === "reject" ? "Leave rejected." : "Leave cancelled.");
+      // a cancelled leave leaves Approved: show where it went. An answer to a pending request keeps the
+      // list where it is, so the next pending request is the next row.
+      if (c.decision === "cancel" && L.status === "approved") L.status = "cancelled";
       await load(true);
     }
 
+    function openAdd() {
+      if (busy()) return;
+      var today = Dash.todayKL();
+      L.open = null; L.act = null;
+      L.add = { worker: "", kind: "annual", start: today, end: today, reason: "", approve: L.canApprove, proofSeen: false, err: "", bad: "", busy: false };
+      L.ok = ""; L.err = ""; renderBanner(); renderRows();
+      renderDrawer("a-worker");
+    }
+    async function saveAdd() {
+      var p = L.add;
+      if (!p || p.busy) return;
+      readFields();
+      p.err = ""; p.bad = "";
+      var w = L.roster.filter(function (x) { return x.label === p.worker.trim(); })[0];
+      if (!w) { p.bad = "worker"; p.err = "Pick a worker from the list."; renderDrawer("a-worker"); return; }
+      if (!p.start || !p.end || p.end < p.start) { p.bad = "dates"; p.err = "Check the dates."; renderDrawer("a-start"); return; }
+      if (p.kind === "mc" && p.approve && !p.proofSeen) { p.err = "An MC needs its proof — tick Proof Seen, or untick Approved."; renderDrawer(); return; }
+      p.busy = true; renderDrawer();
+      var res;
+      try {
+        res = await Dash.addLeave({ staffId: w.staff_id, type: p.kind, start: p.start, end: p.end, halfDay: false,
+                                    reason: p.reason.trim(), approve: p.approve, proofSeen: p.proofSeen });
+      } catch (e) { p.busy = false; p.err = (e && e.message) || String(e); renderDrawer(); return; }
+      p.busy = false;
+      if (!res || res.ok === false) { p.err = (res && (res.message || res.code)) || "The server did not answer."; renderDrawer(); return; }
+      L.add = null;
+      L.ok = res.message || "Saved."; L.err = "";
+      // a new entry may fall outside the status on screen: show it
+      if (res.status && res.status !== L.status && L.status !== "all") L.status = res.status;
+      await load(true);
+    }
+
+    // the proof opens in a new tab through a five-minute link; the tab is opened first, in the
+    // click itself, so the browser does not block it
     async function openProof(id) {
       var r = byId(id);
       if (!r || !r.proof_path) return;
@@ -505,10 +764,15 @@
         L.to = addDays(today, 60);
         if (/^\d{4}-\d{2}-\d{2}$/.test(q.get("from") || "")) L.from = q.get("from");
         if (/^\d{4}-\d{2}-\d{2}$/.test(q.get("to") || "")) L.to = q.get("to");
-        if (["approved", "pending", "rejected", "cancelled", "all"].indexOf(q.get("status")) !== -1) { L.status = q.get("status"); L.auto = false; }
+        if (L.from > L.to) L.from = L.to;
+        if (STATUSES.indexOf(q.get("status")) !== -1) { L.status = q.get("status"); L.auto = false; }
+        if (KIND[q.get("kind")]) { L.kind = q.get("kind"); document.getElementById("f-kind").value = L.kind; }
         var fFrom = document.getElementById("f-from"), fTo = document.getElementById("f-to");
-        fFrom.value = L.from; fTo.value = L.to;
+        syncControls();
         document.getElementById("btn-add").hidden = !L.canCreate;
+        if (!L.canApprove && !L.canCreate) {
+          document.getElementById("lv-sub").insertAdjacentHTML("beforeend", ' <span class="muted">View only.</span>');
+        }
         renderHead();
 
         // the worker list for Add Leave: the active roster (a failure leaves the form without suggestions)
@@ -529,50 +793,90 @@
           var b = ev.target.closest("button[data-status]");
           if (!b) return;
           L.status = b.getAttribute("data-status");
-          renderRows();
+          renderStats(); renderBanner(); renderRows();
         });
-        document.getElementById("f-kind").addEventListener("change", function () { L.kind = this.value; renderRows(); });
-        document.getElementById("f-company").addEventListener("change", function () { L.company = this.value; renderRows(); });
-        document.getElementById("f-text").addEventListener("input", function () { L.q = this.value; renderRows(); });
+
+        function setRange(f, t) {
+          if (!L.all && f === L.from && t === L.to) return;
+          L.all = false; L.from = f; L.to = t; L.ok = ""; L.err = "";
+          syncControls(); load();
+        }
+        var fBtn = document.getElementById("ex-filter-btn"), fPop = document.getElementById("lv-filters");
+        fPop.addEventListener("click", function (ev) {
+          var b = ev.target.closest("button[data-range]");
+          if (!b) return;
+          var which = b.getAttribute("data-range");
+          if (which === "all") { if (!L.all) { L.all = true; L.ok = ""; L.err = ""; syncControls(); load(); } }
+          else if (which === "month") setRange(monthStart(today), monthEnd(today));
+          else if (which === "last") { var lastEnd = addDays(monthStart(today), -1); setRange(monthStart(lastEnd), lastEnd); }
+          else setRange(addDays(today, -30), addDays(today, 60));
+        });
+        fBtn.addEventListener("click", function () { fPop.hidden = !fPop.hidden; fBtn.setAttribute("aria-expanded", String(!fPop.hidden)); });
+        document.addEventListener("click", function (ev) {
+          if (!fPop.hidden && !fPop.contains(ev.target) && !fBtn.contains(ev.target)) { fPop.hidden = true; fBtn.setAttribute("aria-expanded", "false"); }
+        });
+        document.getElementById("ex-active").addEventListener("click", function (ev) {
+          if (!ev.target.closest("[data-filters-clear]")) return;
+          var reload = !nearPeriod();
+          L.kind = ""; L.company = ""; L.all = false; L.from = addDays(today, -30); L.to = addDays(today, 60);
+          document.getElementById("f-kind").value = ""; document.getElementById("f-company").value = "";
+          syncControls();
+          if (reload) load(); else { renderStats(); renderRows(); }
+        });
+        document.getElementById("f-kind").addEventListener("change", function () { L.kind = this.value; renderStats(); renderRows(); });
+        document.getElementById("f-company").addEventListener("change", function () { L.company = this.value; renderStats(); renderRows(); });
+        document.getElementById("f-text").addEventListener("input", function () { L.q = this.value; renderStats(); renderRows(); });
         function onDates(ev) {
           var f = fFrom.value, t = fTo.value;
           if (!f || !t) return;
           if (f > t) { if (ev.target === fFrom) fTo.value = t = f; else fFrom.value = f = t; }
-          if (f === L.from && t === L.to) return;
-          L.from = f; L.to = t; L.ok = ""; L.err = "";
-          load();
+          setRange(f, t);
         }
         fFrom.addEventListener("change", onDates);
         fTo.addEventListener("change", onDates);
 
-        document.getElementById("lv-rows").addEventListener("click", function (ev) {
-          var b = ev.target.closest("button[data-act]");
-          if (!b) return;
-          var act = b.getAttribute("data-act"), id = b.getAttribute("data-id");
-          if (act === "cancel") openCancel(id);
-          else if (act === "approve" || act === "reject") openAnswer(id, act);
-          else if (act === "proof") openProof(id);
+        document.getElementById("error").addEventListener("click", function (ev) {
+          if (ev.target.closest("button[data-act='next']")) { L.ok = ""; L.err = ""; renderBanner(); openNext(); }
         });
 
-        var drawer = document.getElementById("lv-drawer");
-        drawer.addEventListener("click", function (ev) {
+        var zone = document.getElementById("lv-zone");        // the list AND the drawer: one set of handlers
+        zone.addEventListener("click", function (ev) {
+          if (ev.target.closest("[data-drawer-close]")) { closeDrawer(); return; }
           var b = ev.target.closest("button[data-act]");
-          if (!b || b.disabled) return;
-          if (b.getAttribute("data-act") === "close") closePanel();
-          else if (b.getAttribute("data-act") === "save") savePanel();
+          if (b && !b.disabled) {
+            var act = b.getAttribute("data-act"), id = b.getAttribute("data-id");
+            if (act === "approve" || act === "reject" || act === "cancel") openAct(id, act);
+            else if (act === "proof") openProof(id);
+            else if (act === "putaway") { if (L.act && !L.act.busy) { L.act = null; renderRows(); } }
+            else if (act === "confirm") submitAct();
+            else if (act === "save") saveAdd();
+            return;
+          }
+          // anywhere else on the row: open or close its drawer
+          if (ev.target.closest("a, button, input, label, select, .ex-drawer")) return;
+          var tr = ev.target.closest("tr.ex-row");
+          if (tr) togglePanel(tr.getAttribute("data-id"));
         });
-        drawer.addEventListener("change", function (ev) {
-          if (!L.panel) return;
-          if (L.panel.mode === "approve" && ev.target.id === "p-kind") { readPanel(); L.panel.err = ""; L.panel.bad = ""; renderPanel("p-kind"); return; }
-          if (L.panel.mode !== "add") return;
-          if (["a-kind", "a-start", "a-end", "a-approve"].indexOf(ev.target.id) === -1) return;
-          readPanel();                                  // Half Day and Proof Seen depend on these
-          renderPanel(ev.target.id);
+        zone.addEventListener("change", function (ev) {
+          var id = ev.target.id;
+          if (L.act && id === "p-kind") { readFields(); L.act.err = ""; L.act.bad = ""; renderDrawer("p-kind"); return; }   // an MC shows the Proof Seen tick
+          if (L.add && ["a-kind", "a-start", "a-end", "a-approve"].indexOf(id) !== -1) { readFields(); renderDrawer(id); }  // Proof Seen depends on these
         });
-        drawer.addEventListener("keydown", function (ev) {
-          if (ev.key === "Enter" && ev.target.tagName === "INPUT" && ev.target.type !== "checkbox") { ev.preventDefault(); savePanel(); }
+        zone.addEventListener("keydown", function (ev) {
+          // the list by keyboard: Enter or Space opens the row in focus
+          var onRow = ev.target.classList && ev.target.classList.contains("ex-row");
+          if (onRow && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); togglePanel(ev.target.getAttribute("data-id")); return; }
+          if (ev.key !== "Enter" || ev.target.tagName !== "INPUT" || ev.target.type === "checkbox") return;
+          if (ev.target.id === "p-note") { ev.preventDefault(); submitAct(); }
+          else if (L.add && ev.target.closest(".dr-form")) { ev.preventDefault(); saveAdd(); }
         });
-        document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closePanel(); });
+        document.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Escape") return;
+          if (!fPop.hidden) { fPop.hidden = true; fBtn.setAttribute("aria-expanded", "false"); return; }
+          // an answer being given is put away first (what was typed in it goes with it); then the drawer
+          if (L.act && !L.act.busy) { L.act = null; renderRows(); return; }
+          if (L.open || L.add) closeDrawer();
+        });
 
         await load();
       } catch (e) {
