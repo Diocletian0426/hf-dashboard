@@ -161,9 +161,31 @@
     .ex-dx { font-family: var(--font); font-size: 20px; line-height: 1; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
     .ex-dx:hover { background: var(--surface-2); }
     .ex-dsub { margin: 2px 0 6px; color: var(--ink-2); font-size: 13px; }
-    .ex-dsec { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+    /* every section is ruled off from the one above it (owner, 6 Dec 2026) */
+    .ex-dsec { border-top: 1px solid var(--line-strong); margin-top: 16px; padding-top: 14px; }
+    .ex-dfoot { padding-top: 10px; }
+    .ex-quiet { margin: 0; color: var(--ink-3); font-size: 13px; }
+    .ex-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+    .ex-kv span { color: var(--ink-3); font-size: 12px; }
+    .ex-kv b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ex-kv-note { display: block; margin-top: 10px; }
+    .ex-kv-note p { margin: 2px 0 0; color: var(--ink); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    /* the answers: one box each, all the same size; the chosen one is lit and its fields open under the list */
+    .ex-opts { display: grid; gap: 8px; }
+    .ex-opt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; text-align: left; width: 100%; min-height: 54px;
+              padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: #fff; cursor: pointer; font-family: var(--font); }
+    .ex-opt:hover { border-color: var(--brand); }
+    .ex-opt.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand); }
+    .ex-opt .sg-l { font-weight: 600; color: var(--ink); font-size: 13.5px; }
+    .ex-opt .sg-t { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--ink); grid-row: span 2; }
+    .ex-opt .sg-s { color: var(--ink-3); font-size: 12px; font-weight: 400; }
+    .ex-drawer .ex-confirm, .ex-drawer .cf { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+    .ex-drawer .cf-actions .muted { display: none; }
+    .ex-drawer .ex-req { background: transparent; border: 0; padding: 0; }
+    .ex-drawer .ex-req .ex-acts { margin-top: 10px; }
+    .ex-drawer .ex-crew-head { margin: 0 0 8px; color: var(--ink-2); }
     .ex-dday { margin: 0 0 8px; font-weight: 600; }
-    .ex-dpun { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .ex-dpun { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
     .ex-dpun span { display: block; font-size: 12px; color: var(--ink-3); }
     .ex-dpun b { display: block; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
     .ex-dpun b.is-none { color: var(--ink-3); }
@@ -581,9 +603,8 @@
       if (!r.request_pending) return "";
       var key = rowKey(r);
       var a = X.act && X.act.key === key ? X.act.act : "";
-      var h = '<div class="ex-req"><p><b>Request Pending</b> — the worker asked to finish at <b>' +
-        (r.declared_out_at ? escHtml(timeWord(r.declared_out_at, r.work_date)) : "a different time") +
-        "</b> (Change Times).</p>";
+      var h = '<div class="ex-req"><p class="ex-h">Worker’s Request</p>' +
+        '<div class="ex-kv"><span>Finish Asked</span><b>' + (r.declared_out_at ? escHtml(timeWord(r.declared_out_at, r.work_date)) : "A Different Time") + "</b></div>";
       if (X.canEdit) {
         h += '<div class="ex-acts">' +
           '<button type="button" class="btn ex-accept" data-act="approve" data-key="' + esc(key) +
@@ -603,7 +624,7 @@
     function crewHtml(r) {
       var inner;
       if (!r.project_id) {
-        inner = '<p class="ex-crew-head">No site on record for this shift, so there is no crew to compare.</p>';
+        inner = '<p class="ex-quiet">No Site, No Crew</p>';
       } else {
         var got = X.crewCache[String(r.work_date).slice(0, 10) + "|" + r.project_id];
         if (!got) {
@@ -619,9 +640,8 @@
             return String(a.full_name || "").localeCompare(String(b.full_name || ""));
           });
           var others = rows.length - 1;
-          inner = '<p class="ex-crew-head"><b>' + escHtml(r.project_name || UNKNOWN) + "</b> on " +
-                  escHtml(dayWords(r)) + " — " + (others < 1 ? "nobody else punched here that day."
-                    : others + (others === 1 ? " other worker" : " other workers") + ", taps as recorded.") + "</p>";
+          inner = '<p class="ex-crew-head"><b>' + escHtml(r.project_name || UNKNOWN) + "</b> · " +
+                  (others < 1 ? "Nobody Else" : others + (others === 1 ? " Other" : " Others")) + "</p>";
           // the men of this crew who are also waiting as a Long Shift may be confirmed together
           var pend = (r.kind === "overlong" && X.canEdit && !r.request_pending) ? crewPending(r) : [], pick = pend.length >= 2 ? crewPickState(r) : null;
           var pendOf = function (w) { return pend.filter(function (x) { return x.staff_id === w.staff_id; })[0]; };
@@ -696,7 +716,7 @@
       form.tOut = CorrectForm.klHHMM(iso);
       form.next = CorrectForm.klDate(iso) > spec.workDate; form.nextTouched = true;
       form.why = "Forgot To Punch Out";
-      X.act = { key: rowKey(r), act: "rule", note: "", form: form, err: "", busy: false, invalid: "" };
+      X.act = { key: rowKey(r), act: "rule", note: "", form: form, err: "", busy: false, invalid: "", sugg: iso };
       X.open = rowKey(r);
       renderRows(); rulePreview(r);
     }
@@ -729,9 +749,8 @@
         '<div class="ex-reasons">' + ACCEPT_REASONS.filter(function (t) { return t !== "Other"; }).map(function (t) {
           return '<button type="button" data-crew-reason="' + esc(t) + '" aria-pressed="' + (st.note === t) + '"' + (st.busy ? " disabled" : "") + ">" + escHtml(t) + "</button>";
         }).join("") + "</div>" +
-        '<button type="button" class="btn btn-primary" data-crew-go' + (st.busy || n < 2 ? " disabled" : "") + ">" +
+        '<button type="button" class="btn btn-primary" data-crew-go title="Each worker keeps his own record and can be undone alone."' + (st.busy || n < 2 ? " disabled" : "") + ">" +
           (st.busy ? "Confirming…" : "Confirm " + n + " Workers’ Attendance") + "</button>" +
-        '<span class="muted">Each worker keeps his own record and can be undone alone.</span>' +
         '<div class="ex-confirm-err" role="alert">' + escHtml(st.err || "") + "</div>" +
       "</div>";
     }
@@ -762,28 +781,38 @@
       var a = X.act && X.act.key === key ? X.act.act : "";
       var h = "";
       if (!X.canEdit) {
-        h += '<p class="muted">View only — settling a shift needs the Attendance edit permission.</p>';
+        h += '<p class="ex-quiet">View Only</p>';
       } else if (r.request_pending) {
         // 15 Oct review: a shift with a worker's request waiting is answered first
-        h += '<p class="muted">Answer the worker’s request first. Confirming and correcting are held until then.</p>';
+        h += '<p class="ex-quiet">Request First</p>';
       } else if (r.kind === "long_open" && isToday(r)) {
-        h += '<p class="muted">Still Running — nothing to do yet. The worker is asked when punching out.</p>';
+        h += '<p class="ex-quiet">No Action Needed</p>';
       } else {
-        var b = "";
-        function btn(act, label, cls) {
-          return '<button type="button" class="btn ' + (cls || "") + '" data-act="' + act + '" data-key="' + esc(key) +
-                 '" aria-pressed="' + (a === act) + '">' + label + "</button>";
-        }
-        if (r.kind === "overlong")    b += btn("accept", "Confirm Attendance", "ex-accept");
-        b += btn("rule", r.kind === "missed" ? "Enter Another Time" : "Correct Times");
-        if (r.kind !== "long_open") b += btn("remove", "Remove Shift");
-        if (r.kind === "missed" && a !== "rule") h += suggestHtml(r);
-        h += '<div class="ex-acts">' + b + "</div>";
+        // EVERY ANSWER IS A BOX OF THE SAME SIZE (owner, 6 Dec 2026), and the boxes stay where they
+        // are when one is pressed: the chosen one lights up and its fields open UNDER the list.
+        //   a missing punch-out: the suggested finish times, Enter Another Time, Remove Shift
+        //   a long shift:        Confirm Attendance, Correct Times, Remove Shift
+        var sel = X.act && X.act.key === key ? X.act : null, cards = "";
+        var card = function (attrs, label, right, sub, on) {
+          return '<button type="button" class="ex-opt' + (on ? " on" : "") + '" ' + attrs + ' data-key="' + esc(key) + '" aria-pressed="' + !!on + '">' +
+                 '<span class="sg-l">' + escHtml(label) + '</span><span class="sg-t">' + (right || "") + "</span>" +
+                 '<span class="sg-s">' + escHtml(sub || "") + "</span></button>";
+        };
+        var bySugg = false;
+        if (r.kind === "missed") suggestions(r).forEach(function (x) {
+          var on = !!sel && sel.act === "rule" && sel.sugg === x.iso;
+          if (on) bySugg = true;
+          cards += card('data-sugg="' + esc(x.iso) + '"', x.label, escHtml(timeWord(x.iso, r.work_date)), x.sub, on);
+        });
+        if (r.kind === "overlong") cards += card('data-act="accept"', "Confirm Attendance", escHtml(hoursText(r.hours)), "Pay As Punched", a === "accept");
+        cards += card('data-act="rule"', r.kind === "missed" ? "Enter Another Time" : "Correct Times", "",
+                      r.kind === "missed" ? "Type The Finish Time" : "The Punches Are Wrong", a === "rule" && !bySugg);
+        if (r.kind !== "long_open") cards += card('data-act="remove"', "Remove Shift", "", "Double Punch Or Test Punch", a === "remove");
+        h += '<p class="ex-h">' + (r.kind === "missed" ? "Finish Time" : "Settle") + '</p><div class="ex-opts">' + cards + "</div>";
         if (a === "accept" || a === "early" || a === "keep" || a === "remove") h += confirmHtml(r);
         if (a === "rule") h += CorrectForm.html(formSpec(r), X.act.form,
           { busy: X.act.busy, err: X.act.err, invalid: X.act.invalid, priced: X.act.priced });
       }
-      h += '<a class="section-link ex-day-link" href="' + esc(dayHref(r)) + '">Open The Day</a>';
       return h;
     }
 
@@ -827,8 +856,6 @@
         label = "Note (required)"; placeholder = "why the request is refused"; go = "Reject Request"; required = true;
       }
       return '<div class="ex-confirm" role="group" aria-label="Confirm">' +
-          '<p class="ex-confirm-q">' + what + "</p>" +
-          '<p class="muted">' + escHtml(hint) + "</p>" +
           (reasons ? '<div class="ex-reasons">' + reasons.map(function (t) {
               return '<button type="button" data-reason="' + esc(t) + '"' + (c.busy ? " disabled" : "") + ">" + escHtml(t) + "</button>";
             }).join("") + "</div>" : "") +
@@ -836,7 +863,7 @@
             '<input type="text" id="ex-note" maxlength="500" autocomplete="off" value="' + esc(c.note) + '"' +
             (c.invalid ? ' aria-invalid="true"' : "") + (c.busy ? " disabled" : "") +
             ' placeholder="' + esc(placeholder) + '"' + (required ? ' data-required="1"' : "") + "></label>" +
-          '<button type="button" class="btn btn-primary" data-act="confirm"' +
+          '<button type="button" class="btn btn-primary" data-act="confirm" title="' + esc(hint) + '"' +
             (c.busy ? " disabled" : "") + ">" + (c.busy ? "Saving…" : escHtml(go)) + "</button>" +
           '<button type="button" class="btn" data-act="cancel"' + (c.busy ? " disabled" : "") + ">Cancel</button>" +
           '<div class="ex-confirm-err" role="alert">' + escHtml(c.err || "") + "</div>" +
@@ -859,14 +886,17 @@
             "<div><span>Punch In</span><b>" + escHtml(Dash.klTime(r.in_at)) + "</b></div>" +
             "<div><span>Punch Out</span>" + (r.out_at ? "<b>" + escHtml(Dash.klTime(r.out_at)) + "</b>" + (outDay ? "<i>" + escHtml(Dash.klDateTime(r.out_at)) + "</i>" : "")
                                                      : '<b class="is-none">' + (r.kind === "missed" ? "Missing" : "Still Open") + "</b>") + "</div>" +
+            // the third figure: the time on site (none for a missing punch-out)
+            "<div><span>On Site</span>" + (!r.out_at && r.kind === "missed" ? '<b class="is-none">\u2014</b>'
+              : "<b>" + escHtml(hoursText(r.hours)) + "</b><i>" + (r.kind === "overlong" ? "Over " + escHtml(lineWord(r)) : r.out_at ? "" : "So Far") + "</i>") + "</div>" +
           "</div>" +
-          '<p class="ex-why" style="margin-top:10px">' + escHtml(whySentence(r)) + "</p>" +
-          (r.worker_note ? '<p class="ex-note"><b>Worker’s reason:</b> ' + escHtml(r.worker_note) + "</p>" : "") +
+          (r.worker_note ? '<div class="ex-kv ex-kv-note"><span>Worker’s Reason</span><p>' + escHtml(r.worker_note) + "</p></div>" : "") +
           (r.adjusted ? punchesHtml(r) : "") +
         "</div>" +
         (requestHtml(r) ? '<div class="ex-dsec">' + requestHtml(r) + "</div>" : "") +
         '<div class="ex-dsec ex-panel-r">' + settleHtml(r) + "</div>" +
         '<div class="ex-dsec">' + crewHtml(r) + "</div>" +
+        '<div class="ex-dsec ex-dfoot"><a class="section-link" href="' + esc(dayHref(r)) + '">Open The Day</a></div>' +
       "</div>";
     }
     function renderDrawer() {
@@ -1174,8 +1204,8 @@
       if (X.act && X.act.busy) return;
       var r = byKey(key);
       if (!r) return;
-      if (X.act && X.act.key === key && X.act.act === act) {
-        X.act = null;                    // pressing the same button again closes it
+      if (X.act && X.act.key === key && X.act.act === act && !X.act.sugg) {
+        X.act = null;                    // pressing the same box again closes it
       } else {
         var keep = X.act && X.act.key === key ? X.act.note : "";
         X.act = { key: key, act: act, note: keep, err: "", busy: false, invalid: false,
