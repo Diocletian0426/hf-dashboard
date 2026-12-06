@@ -118,6 +118,7 @@
       .tbl-ex td.ex-dur { text-align: left; padding-right: 12px; }
     }
     /* this page's own */
+    .tbl-ex td.lv-code { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-2); }
     .lv-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .lv-head h1 { flex: 1; margin-bottom: 0; }
     .ex-issue.k-mc { color: #B92E3A; }      .ex-issue.k-mc .ex-dot { background: #B92E3A; }
@@ -157,7 +158,7 @@
          THE PAGE (owner, 7 Dec 2026: the same format as the Exceptions page):
            - the buttons over the list are the status, each with its count; the
              page opens on Pending when something waits, else on Approved.
-           - a compact list, one leave a row: worker and site, from, to, the
+           - a compact list, one leave a row: employee code, worker and site, from, to, the
              days, and the kind as a dot with its words.
            - one toolbar: search + a Filters box (kind, company, the dates).
            - a row opens a drawer on the right: the dates and days as figures,
@@ -166,8 +167,9 @@
              asks for the Proof Seen tick) and Reject on a pending request,
              Cancel Leave on an approved one.
            - Add Leave: the office ENTERS leave for a worker, in the same drawer.
-         No half day (owner, 3 Dec 2026): Add Leave does not offer one; an old
-         half-day row still reads Half Day.
+         No half day anywhere (owner, 3 Dec 2026): Add Leave does not offer one and
+         the page has no words for one (no leave was ever a half day).
+         Employee Code is its own first column (the owner's rule for worker lists).
          There is no balance and no entitlement (owner, 14 Nov 2026).
          Opening needs leave.view; Add Leave needs leave.create (+ leave.approve
          to enter it approved); Approve, Reject and Cancel need leave.approve.
@@ -247,7 +249,7 @@
   <script>
     var esc = UI.esc, escHtml = UI.escHtml;
 
-    var COLS = 6, DASH = "—";
+    var COLS = 7, DASH = "—";
     var KIND = { leave: "Not Decided", mc: "MC", annual: "Annual Leave", unpaid: "Unpaid Leave", emergency: "Emergency Leave" };
     var ASKED = { leave: "Leave", mc: "MC", annual: "Annual Leave", unpaid: "Unpaid Leave", emergency: "Emergency Leave" };
     var KIND_PICK = [["annual", "Annual Leave"], ["mc", "MC"], ["unpaid", "Unpaid Leave"], ["emergency", "Emergency Leave"]];
@@ -286,7 +288,6 @@
     }
     function byId(id) { return L.rows.filter(function (r) { return r.request_id === id; })[0]; }
     function dayCount(r) {
-      if (r.half_day) return "Half Day";
       var n = Number(r.days);
       return isNaN(n) || r.days == null ? "" : n + (n === 1 ? " Day" : " Days");
     }
@@ -321,6 +322,7 @@
       var open = L.open === r.request_id, days = dayCount(r);
       return '<tr class="ex-row lv-row' + (open ? " ex-open" : "") + '" data-id="' + esc(r.request_id) + '" tabindex="0" aria-selected="' + open + '"' +
              ' title="' + esc([r.employee_code, r.company_code].filter(Boolean).join(" · ")) + '">' +
+          UI.td("Employee Code", escHtml(r.employee_code || ""), "lv-code") +
           UI.td("Worker / Site", '<div class="ex-who"><b>' + escHtml(r.full_name || DASH) + "</b>" +
             '<span class="ex-sub">' + escHtml(r.project_name || DASH) + "</span></div>", "wrap") +
           UI.td("From", dateCell(r.start_date)) +
@@ -408,7 +410,7 @@
           '<p class="ex-dday">' + escHtml(dayWords(r.start_date) + (r.end_date && r.end_date !== r.start_date ? " to " + dayWords(r.end_date) : "")) + "</p>" +
           '<div class="ex-dpun">' + cell("From", UI.dstr(r.start_date), weekday(r.start_date)) +
             cell("To", UI.dstr(r.end_date || r.start_date), weekday(r.end_date || r.start_date)) +
-            cell("Days", r.half_day ? "Half" : String(r.days == null ? "" : r.days), "") + "</div>" +
+            cell("Days", String(r.days == null ? "" : r.days), "") + "</div>" +
           (r.created_at ? kv("Asked On", "<b>" + escHtml(Dash.klDateTime(r.created_at)) + "</b>") : "") +
           (r.requested_type && r.requested_type !== r.leave_type ? kv("Asked As", "<b>" + escHtml(ASKED[r.requested_type] || UI.label(r.requested_type)) + "</b>") : "") +
           (r.source === "office" ? kv("Entered By", "<b>Office</b>") : "") +
@@ -549,7 +551,7 @@
 
     function renderHead() {
       document.getElementById("lv-head").innerHTML =
-        '<tr><th>Worker / Site</th><th>From</th><th>To</th><th class="ex-dur-h">Days</th><th>Leave</th><th></th></tr>';
+        '<tr><th>Employee Code</th><th>Worker / Site</th><th>From</th><th>To</th><th class="ex-dur-h">Days</th><th>Leave</th><th></th></tr>';
     }
 
     function render() { renderStats(); renderBanner(); renderRows(); }
