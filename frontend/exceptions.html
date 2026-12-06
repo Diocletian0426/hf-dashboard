@@ -707,6 +707,26 @@
       // a time before the punch-in is no finish
       return out.filter(function (x) { return !r.in_at || new Date(x.iso).getTime() > new Date(r.in_at).getTime(); });
     }
+    /* ---- A LONG SHIFT: THE CREW'S EARLIEST FINISH (owner, 7 Dec 2026) ----------------
+       A long shift is most often a man who forgot to punch out and tapped out the next
+       morning. One press fills the Correct Times form with the EARLIEST punch-out among the
+       other men who punched at the same site that day (worker A 6:30 PM, worker B 7:00 PM:
+       the choice is 6:30 PM), with the reason already on it; the office presses Save, or
+       changes the time. Counted: a man with a punch-out, not still open, not himself a
+       missing punch-out, whose finish falls after this worker's punch-in and before his own
+       punch-out. Correct Times stays beside it for any other time. */
+    function crewEarliest(r) {
+      var crew = crewOf(r);
+      if (!crew || !r.in_at || !r.out_at) return null;
+      var lo = new Date(r.in_at).getTime(), hi = new Date(r.out_at).getTime();
+      var ends = crew.filter(function (w) { return w.staff_id !== r.staff_id && w.last_out_at && !w.open_shift && !(w.shifts || []).some(function (x) { return x && x.missed; }); })
+                     .map(function (w) { return new Date(w.last_out_at).getTime(); })
+                     .filter(function (t) { return t > lo && t < hi; }).sort(function (a, b) { return a - b; });
+      if (!ends.length) return null;
+      var words = function (t) { return timeWord(new Date(t).toISOString(), r.work_date); };
+      return { iso: new Date(Math.round(ends[0] / 60000) * 60000).toISOString(), label: "Earliest Crew Finish",
+               sub: ends.length === 1 ? "1 worker" : ends.length + " workers · " + words(ends[0]) + " to " + words(ends[ends.length - 1]) };
+    }
     function suggestHtml(r) {
       var list = suggestions(r);
       if (!list.length) return "";
@@ -797,7 +817,7 @@
         // EVERY ANSWER IS A BOX OF THE SAME SIZE (owner, 6 Dec 2026), and the boxes stay where they
         // are when one is pressed: the chosen one lights up and its fields open UNDER the list.
         //   a missing punch-out: the suggested finish times, Enter Another Time, Remove Shift
-        //   a long shift:        Confirm Attendance, Correct Times, Remove Shift
+        //   a long shift:        Confirm Attendance, Earliest Crew Finish (when the crew has one), Correct Times, Remove Shift
         var sel = X.act && X.act.key === key ? X.act : null, cards = "";
         var card = function (attrs, label, right, sub, on) {
           return '<button type="button" class="ex-opt' + (on ? " on" : "") + '" ' + attrs + ' data-key="' + esc(key) + '" aria-pressed="' + !!on + '">' +
@@ -811,6 +831,12 @@
           cards += card('data-sugg="' + esc(x.iso) + '"', x.label, escHtml(timeWord(x.iso, r.work_date)), x.sub, on);
         });
         if (r.kind === "overlong") cards += card('data-act="accept"', "Confirm Attendance", escHtml(hoursText(r.hours)), "Pay As Punched", a === "accept");
+        var early = r.kind === "overlong" ? crewEarliest(r) : null;
+        if (early) {
+          var eOn = !!sel && sel.act === "rule" && sel.sugg === early.iso;
+          if (eOn) bySugg = true;
+          cards += card('data-sugg="' + esc(early.iso) + '"', early.label, escHtml(timeWord(early.iso, r.work_date)), early.sub, eOn);
+        }
         cards += card('data-act="rule"', r.kind === "missed" ? "Enter Another Time" : "Correct Times", "",
                       r.kind === "missed" ? "Type The Finish Time" : "The Punches Are Wrong", a === "rule" && !bySugg);
         if (r.kind !== "long_open") cards += card('data-act="remove"', "Remove Shift", "", "Double Punch Or Test Punch", a === "remove");

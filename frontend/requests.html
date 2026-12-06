@@ -114,7 +114,7 @@
     .ex-confirm-err { flex: 1 1 100%; color: var(--danger-ink); font-size: var(--fs-sm); white-space: pre-wrap; }
     .ex-confirm-err:empty { display: none; }
     .ex-next { margin-left: 10px; }
-    /* Set Other Times: the office's own times (correct-form.js), as on the Exceptions page */
+    /* Enter Another Time: the office's own times (correct-form.js), as on the Exceptions page */
     .cf { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
     .cf input[type="text"], .cf input[type="time"] { font-family: var(--font); font-size: 13.5px; color: var(--ink); padding: 8px 10px;
       border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-solid); }
@@ -176,7 +176,7 @@
              (the chosen one lit, its fields open underneath). A Missed Shift
              request also shows Compare With Crew: who punched at that site
              that day, and when they finished.
-         SET OTHER TIMES (owner, 7 Dec 2026): a third answer beside Approve and
+         ENTER ANOTHER TIME (owner, 7 Dec 2026): a third answer beside Approve and
          Reject, for a request the office believes but whose times are wrong.
          The office types its own times and a reason; the page then (1) writes
          them as the office's ruling (set_day_correction: a new shift for a
@@ -424,7 +424,7 @@
       if (!R.canEdit) return o;
       if (r.status === "pending") {
         o.push({ act: "approved", label: "Approve", right: durWord(r), sub: r.type === "missed_shift" ? "Adds The Punches" : "Sets The Times" });
-        o.push({ act: "own", label: "Set Other Times", right: "", sub: "Office Enters The Times" });
+        o.push({ act: "own", label: "Enter Another Time", right: "", sub: "Type The Times" });
         o.push({ act: "rejected", label: "Reject", right: "", sub: "Reason Required" });
       } else if (r.status === "approved") {
         // an approval can be withdrawn (revoke_attendance_request): it turns Rejected
@@ -446,7 +446,7 @@
                      : a ? confirmHtml(r) : "");
     }
 
-    // SET OTHER TIMES. The shift the office's form stands on:
+    // ENTER ANOTHER TIME. The shift the office's form stands on:
     //   Missed Shift : no shift exists, so there are no taps; the form opens on the times the worker
     //                  asked for and whatever is saved is a new shift (both times go).
     //   Change Times : the shift as it stands (the request's "original" times); the form opens on the
@@ -826,7 +826,7 @@
       if (R.open && !visibleRows().some(function (r) { return r.request_id === R.open; })) { R.open = null; R.act = null; }
       if (R.act) {
         var still = byId(R.act.id);
-        var want = R.act.decision === "revoke" ? ["approved"] : ["pending"];     // Set Other Times, too, is for a pending request
+        var want = R.act.decision === "revoke" ? ["approved"] : ["pending"];     // Enter Another Time, too, is for a pending request
         if (!still || want.indexOf(still.status) === -1) R.act = null;
       }
       fillSites();
@@ -870,7 +870,7 @@
       else if (R.act) focusNote();
     }
 
-    // Set Other Times: the office's ruling first, then the request is closed with a note the worker reads
+    // Enter Another Time: the office's ruling first, then the request is closed with a note the worker reads
     async function submitOwn() {
       var c = R.act;
       if (!c || c.busy || c.decision !== "own") return;
@@ -1091,7 +1091,7 @@
         var zone = document.getElementById("rq-zone");        // the list AND the drawer: one set of handlers
         zone.addEventListener("click", function (ev) {
           if (ev.target.closest("[data-drawer-close]")) { closeDrawer(); return; }
-          // Set Other Times: its reason chips and buttons
+          // Enter Another Time: its reason chips and buttons
           var cr = ev.target.closest("button[data-cf-reason]");
           if (cr && R.act && R.act.form && !R.act.busy) {
             var why = document.querySelector('[data-cf="why"]');
