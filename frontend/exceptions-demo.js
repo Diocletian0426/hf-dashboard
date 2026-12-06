@@ -252,6 +252,15 @@
   };
 
   // ---- the writes: in memory only ------------------------------------------
+  // Remove Shift (DB 0128) on the demo crew: the day is settled and leaves the list, as a confirmed one does
+  Dash.removeShift = async function (staffId, workDate, shiftNo, reason) {
+    await wait(350);
+    var d = DAYS.filter(function (x) { return x.staff_id === staffId && x.work_date === workDate; })[0];
+    if (!d) return { ok: false, code: "no_such_shift", message: "That shift is not on the record." };
+    if (!String(reason || "").trim()) return { ok: false, code: "reason_required", message: "Give the reason — the worker sees it." };
+    ACCEPTED[key(d)] = true;
+    return { ok: true, work_date: workDate, shift_no: Number(shiftNo), working_minutes: 0, ot_minutes: 0 };
+  };
   Dash.acceptShiftAsPunched = async function (staffId, workDate, shiftNo, kind, note) {
     await wait(350);
     var d = DAYS.filter(function (x) { return x.staff_id === staffId && x.work_date === workDate; })[0];

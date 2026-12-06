@@ -377,6 +377,9 @@
     var COLS = 6;
     // one tap is a reason (15 Oct review): what the office checked before accepting
     var ACCEPT_REASONS = ["Crew Finished Together", "Supervisor Confirmed", "Site Record", "Other"];
+    // Remove Shift, on this page too (owner, 6 Dec 2026): a double punch or a test punch is taken out of
+    // the day's pay here, with the same reasons as on Attendance (DB 0128; Restore Shift is on Attendance)
+    var SHIFT_REASONS = ["Double Tap", "Test Punch", "Did Not Work", "Other"];
 
     var X = {
       rows: [], unpriced: null, projects: [],
@@ -769,9 +772,10 @@
         }
         if (r.kind === "overlong")    b += btn("accept", "Confirm Attendance", "ex-accept");
         b += btn("rule", r.kind === "missed" ? "Enter Another Time" : "Correct Times");
+        if (r.kind !== "long_open") b += btn("remove", "Remove Shift");
         if (r.kind === "missed" && a !== "rule") h += suggestHtml(r);
         h += '<div class="ex-acts">' + b + "</div>";
-        if (a === "accept" || a === "early" || a === "keep") h += confirmHtml(r);
+        if (a === "accept" || a === "early" || a === "keep" || a === "remove") h += confirmHtml(r);
         if (a === "rule") h += CorrectForm.html(formSpec(r), X.act.form,
           { busy: X.act.busy, err: X.act.err, invalid: X.act.invalid, priced: X.act.priced });
       }
@@ -802,6 +806,11 @@
         hint = "The " + minsText(uncreditedMins(r)) + " before the day's start stay uncredited, as the rule says. The row leaves the queue; " +
                "this can be undone.";
         label = "Note (optional)"; placeholder = "e.g. arrived early by choice"; go = "Keep From Day Start";
+      } else if (act === "remove") {
+        what = "Remove <b>" + who + "</b>’s shift on " + when + " from the day’s pay — " + span + "?";
+        hint = "For a double punch or a test punch. The punches stay on record, the worker sees the reason, and " +
+               "Restore Shift on the Attendance page puts it back.";
+        label = "Reason (required)"; placeholder = "pick one above, or write it"; go = "Remove Shift"; required = true; reasons = SHIFT_REASONS;
       } else if (act === "approve") {
         what = "Approve <b>" + who + "</b>’s request: finished at " +
                (r.declared_out_at ? escHtml(timeWord(r.declared_out_at, r.work_date)) : "the asked time") + " on " + when + "?";
@@ -1186,10 +1195,11 @@
       var r = byKey(c.key);
       if (!r) { X.act = null; renderRows(); return; }
       var note = String(c.note || "").trim();
-      var needs = c.act === "accept" || c.act === "early" || c.act === "reject";
+      var needs = c.act === "accept" || c.act === "early" || c.act === "reject" || c.act === "remove";
       if (needs && !note) {
         c.invalid = true;
         c.err = c.act === "reject" ? "Say why the request is refused — the worker reads it."
+                                   : c.act === "remove" ? "Pick a reason or write one — the worker sees why the shift was removed."
                                    : "Pick a reason or write one — it is required to accept this shift.";
         renderRows(); focusField("#ex-note");
         return;
@@ -1201,6 +1211,8 @@
       try {
         res = review
           ? await Dash.reviewAttendanceRequest(r.request_id, c.act === "approve" ? "approved" : "rejected", note || null)
+          : c.act === "remove"
+          ? await Dash.removeShift(r.staff_id, String(r.work_date).slice(0, 10), r.shift_no, note)
           : await Dash.acceptShiftAsPunched(r.staff_id, String(r.work_date).slice(0, 10), r.shift_no, KIND_OF[c.act], note || null);
       } catch (e) {
         c.busy = false;
@@ -1226,6 +1238,9 @@
       X.act = null; X.err = ""; X.undo = null;
       if (review) {
         X.ok = res.message || (c.act === "approve" ? "Request approved — " + who + "." : "Request rejected — " + who + ".");
+      } else if (c.act === "remove") {
+        // no Undo here: a removed shift is put back with Restore Shift on the Attendance page
+        X.ok = "Shift removed — " + who + (res.working_minutes != null ? ". The day now prices at " + minsText(res.working_minutes) + "." : ".");
       } else {
         X.ok = (c.act === "accept" ? "Attendance confirmed — " : c.act === "early" ? "Credited from the punch-in — " : "Kept from the day's start — ") + who +
                (c.act !== "keep" && res.working_minutes != null ? ". The day now prices at " + minsText(res.working_minutes) + "." : ".");
@@ -1523,7 +1538,7 @@
           if (b && !b.disabled) {
             var act = b.getAttribute("data-act"), key = b.getAttribute("data-key");
             if (act === "open") togglePanel(key);
-            else if (act === "accept" || act === "early" || act === "keep" || act === "rule" ||
+            else if (act === "accept" || act === "early" || act === "keep" || act === "rule" || act === "remove" ||
                      act === "approve" || act === "reject") openAct(key, act);
             else if (act === "cancel") { if (X.act && !X.act.busy) { X.act = null; renderRows(); } }
             else if (act === "confirm") submitConfirm();
