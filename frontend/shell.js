@@ -306,13 +306,21 @@
     }
     if (settleHref) h += tab("settle", settleHref + attQuery(), "To Settle", '<b class="att-n" id="att-n-settle" hidden></b>');
     if (can["leave.html"]) h += tab("leave", "leave.html" + attQuery(), "Leave");
+    // Under To Settle, ONE row (owner, 4 Dec 2026: he preferred the earlier, simpler form):
+    //     Requests (n) | Exceptions (n) | Completed
+    // Requests and Exceptions stay two lists; Completed = what the office decided (DB 0146).
+    // A shift still running sits inside Exceptions as a quiet group and is not counted.
     var sub = "";
-    if (on === "settle" && can["requests.html"] && can["exceptions.html"]) {
+    if (on === "settle") {
+      var done = page === "exceptions.html" && new URLSearchParams(window.location.search).get("list") === "completed";
+      var lnk = function (href, isOn, label, nId) {
+        return '<a href="' + href + '"' + (isOn ? ' class="on" aria-current="page"' : "") + ">" + label +
+               (nId ? '<b class="att-n" id="' + nId + '" hidden></b>' : "") + "</a>";
+      };
       sub = '<div class="att-subtabs">' +
-        '<a href="requests.html' + attQuery() + '"' + (page === "requests.html" ? ' class="on" aria-current="page"' : "") +
-          '>Requests<b class="att-n" id="att-n-req" hidden></b></a>' +
-        '<a href="exceptions.html' + attQuery() + '"' + (page === "exceptions.html" ? ' class="on" aria-current="page"' : "") +
-          '>Exceptions<b class="att-n" id="att-n-exc" hidden></b></a>' +
+        (can["requests.html"] ? lnk("requests.html" + attQuery(), page === "requests.html", "Requests", "att-n-req") : "") +
+        (can["exceptions.html"] ? lnk("exceptions.html" + attQuery(), page === "exceptions.html" && !done, "Exceptions", "att-n-exc") +
+                                  lnk("exceptions.html" + attQuery("list=completed"), done, "Completed", "") : "") +
       "</div>";
     }
     return '<nav class="att-tabs" aria-label="Attendance">' + h + "</nav>" + sub;
@@ -345,15 +353,19 @@
         : Promise.resolve(null),
       // the days the system could not price
       (may("exc") && allowed("exceptions.html", acc) && typeof Dash.getPunchExceptions === "function")
-        ? Dash.getPunchExceptions(null, null).then(function (r) { return Array.isArray(r) ? r.length : null; }).catch(function () { return null; })
+        ? Dash.getPunchExceptions(null, null).then(function (r) {
+            if (!Array.isArray(r)) return null;
+            // counted: a finish to set or a long shift to confirm. A shift still running needs no answer, and an early start is no longer an item
+            return { pending: r.filter(function (x) { return x.kind === "missed" || x.kind === "overlong"; }).length };
+          }).catch(function () { return null; })
         : Promise.resolve(null)
     ];
     Promise.all(jobs).then(function (n) {
       var req = (n[0] === null && n[1] === null) ? null : (n[0] || 0) + (n[1] || 0);
-      var exc = n[2];
+      var exc = n[2] ? n[2].pending : null, total = (req === null && exc === null) ? null : (req || 0) + (exc || 0);
       put("att-n-req", req);
       put("att-n-exc", exc);
-      put("att-n-settle", (req === null && exc === null) ? null : (req || 0) + (exc || 0));
+      put("att-n-settle", total);
     });
   }
 
