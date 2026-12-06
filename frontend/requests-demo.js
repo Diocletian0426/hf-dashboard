@@ -84,6 +84,10 @@
     req({ id: "demo-r4", type: "missed_shift", status: "pending", name: "Captain America (demo)", code: "BP-D02",
           site: 1, date: day(5), inL: "08:00", outL: "17:00", created: hoursAgo(98),
           reason: "phone rosak. kerja full day" }),
+    // a finish typed as 8:00 AM where 8:00 PM was meant: the Duration column shows it as minutes
+    req({ id: "demo-r10", type: "missed_shift", status: "pending", name: "Ant-Man (demo)", code: "BP-D10",
+          site: 1, date: day(4), inL: "07:42", outL: "08:00", created: hoursAgo(70),
+          reason: "forgot punch, work until night" }),
     // a pending ask filed with a date far back (the September-date case): shown whatever the dates
     req({ id: "demo-r9", type: "missed_shift", status: "pending", name: "Vision (demo)", code: "HS-D09",
           site: 0, date: day(45), inL: "08:00", outL: "17:30", created: hoursAgo(30),
