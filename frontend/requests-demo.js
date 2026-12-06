@@ -33,7 +33,8 @@
   if (params.get("demo") !== "1") return;                        // self-gate
 
   var VIEW_ONLY = params.get("viewonly") === "1";
-  var PERMS = ["attendance.view"].concat(VIEW_ONLY ? [] : ["attendance.edit"]);
+  // leave.* only so the Leave tab shows beside this page, as it does for the office (leave is answered there)
+  var PERMS = ["attendance.view", "leave.view"].concat(VIEW_ONLY ? [] : ["attendance.edit", "leave.create", "leave.approve", "leave.manage"]);
 
   var SITES = [
     { id: "demo-site-1", code: "HF-SGR-004",  name: "UMECH - RAWANG (DEMO)" },
@@ -84,6 +85,10 @@
     req({ id: "demo-r4", type: "missed_shift", status: "pending", name: "Captain America (demo)", code: "BP-D02",
           site: 1, date: day(5), inL: "08:00", outL: "17:00", created: hoursAgo(98),
           reason: "phone rosak. kerja full day" }),
+    // a finish typed as 8:00 AM where 8:00 PM was meant: the Duration column shows it as minutes
+    req({ id: "demo-r10", type: "missed_shift", status: "pending", name: "Ant-Man (demo)", code: "BP-D10",
+          site: 1, date: day(4), inL: "07:42", outL: "08:00", created: hoursAgo(70),
+          reason: "forgot punch, work until night" }),
     // a pending ask filed with a date far back (the September-date case): shown whatever the dates
     req({ id: "demo-r9", type: "missed_shift", status: "pending", name: "Vision (demo)", code: "HS-D09",
           site: 0, date: day(45), inL: "08:00", outL: "17:30", created: hoursAgo(30),
@@ -136,6 +141,34 @@
       return { project_id: s.id, project_code: s.code, project_name: s.name,
                status: "active", has_bored_scope: true, client_name: "Demo" };
     });
+  };
+
+  // ---- Compare With Crew (a Missed Shift request's drawer) -------------------
+  // Three invented men at the asked site and day; nobody on the far-back day, so the empty case shows.
+  Dash.getShifts = async function (date, projectId) {
+    await wait(250);
+    if (date === day(45)) return [];
+    var crew = [["Rocket (demo)", "07:52", "18:28"], ["Groot (demo)", "07:55", "18:31"], ["Drax (demo)", "08:03", "18:35"]];
+    return crew.map(function (c, i) {
+      return { staff_id: "demo-crew-" + i, full_name: c[0], work_date: date, project_id: projectId,
+               first_in_at: at(date, c[1]), last_out_at: at(date, c[2]), open_shift: false, shift_count: 1, shifts: [],
+               hours_on_site: (new Date(at(date, c[2])) - new Date(at(date, c[1]))) / 3600000,
+               flexible_hours: false, has_correction: i === 2 };
+    });
+  };
+
+  // ---- Set Other Times: the office's own times (in memory only) --------------
+  // Captain America's day is scripted to be refused the way the database would (an overlap).
+  Dash.priceShift = async function () { return null; };          // no pay preview in the demo
+  Dash.setDayCorrection = async function (staffId, workDate, inISO, outISO, reason, shiftNo) {
+    await wait(350);
+    if (!String(reason || "").trim()) return { ok: false, code: "reason_required", message: "A reason is required — it is shown to the worker." };
+    if (staffId === "demo-Captain America (demo)")
+      return { ok: false, code: "overlaps_other_shift", message: "Those times overlap another of Captain America (demo)'s shifts." };
+    var r = ROWS.filter(function (x) { return x.staff_id === staffId && x.work_date === workDate; })[0] || {};
+    var i = inISO || at(workDate, r.original_in_local), o = outISO || at(workDate, r.original_out_local);
+    return { ok: true, work_date: workDate, shift_no: shiftNo, hours: (new Date(o) - new Date(i)) / 3600000,
+             in_at_local: workDate + " " + Dash.klTime(i).toUpperCase(), out_at_local: workDate + " " + Dash.klTime(o).toUpperCase() };
   };
 
   // ---- the two request commands --------------------------------------------
