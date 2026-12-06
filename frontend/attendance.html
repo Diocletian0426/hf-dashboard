@@ -2019,6 +2019,56 @@
                officialInAt: r.corrected_in_at || r.first_in_at, officialOutAt: r.corrected_out_at || r.last_out_at,
                adjusted: !!r.has_correction };
     }
+    /* ---- COMPARE WITH CREW in the panel (owner, 7 Dec 2026) ---------------------------
+       The panel a day is decided in (opened from the Day view and from a worker's days in the
+       Month view) shows who else punched at the SAME SITE that day and when each finished, so
+       the office sees at a glance why one man is out at 11 PM when the crew left at 6:30 PM.
+       The same read as the day view (get_daily_shifts, by the site the punch shows, DB 0142);
+       times are as paid (an office ruling over the tap). Read only: nothing is decided from it.
+       It is read afresh each time the panel opens, and painted into its own box so what is
+       being typed in the form is never redrawn. */
+    function crewInner(r) {
+      if (!r.project_id) return '<p class="detail-note">No Site, No Crew</p>';
+      var got = CORR.crew, date = String(r.work_date).slice(0, 10);
+      if (!got) return '<p class="detail-note">Loading the crew…</p>';
+      if (got.err) return '<p class="detail-note">Could not load the crew: ' + esc(got.err) + "</p>";
+      var rows = got.slice().sort(function (a, b) {
+        var am = a.staff_id === r.staff_id ? 0 : 1, bm = b.staff_id === r.staff_id ? 0 : 1;
+        if (am !== bm) return am - bm;
+        var ao = effOut(a) || "9", bo = effOut(b) || "9";
+        if (ao !== bo) return ao < bo ? -1 : 1;
+        return String(a.full_name || "").localeCompare(String(b.full_name || ""));
+      });
+      var others = rows.filter(function (w) { return w.staff_id !== r.staff_id; }).length;
+      var tw = function (ts) { return !ts ? "" : CorrectForm.klDate(ts) === date ? Dash.klTime(ts) : Dash.klDateTime(ts); };
+      var h = '<p class="corr-crew-head"><b>' + esc(siteCode(r.project_id, r.project_name) || "—") + "</b> · " +
+              (others < 1 ? "Nobody Else Punched" : others + (others === 1 ? " Other Worker" : " Other Workers")) + "</p>";
+      if (!rows.length) return h;
+      return h + '<table class="corr-crew"><thead><tr><th>Worker</th><th>In</th><th>Out</th><th>On Site</th></tr></thead><tbody>' +
+        rows.map(function (w) {
+          var missed = (w.shifts || []).some(function (x) { return x && x.missed; });
+          var out = w.open_shift && !effOut(w) ? '<span class="muted">Still Open</span>' : esc(tw(effOut(w)));
+          var tags = [missed ? "Missing Punch-Out" : "", w.flexible_hours ? "Flexible Hours" : "", w.has_correction ? "Corrected" : "",
+                      Number(w.shift_count) > 1 ? w.shift_count + " Shifts" : ""].filter(Boolean).join(" · ");
+          return '<tr' + (w.staff_id === r.staff_id ? ' class="is-me"' : "") + "><td>" + esc(w.full_name || "—") +
+                 (tags ? '<span class="crew-tag">' + esc(tags) + "</span>" : "") + "</td><td>" + esc(tw(effIn(w))) + "</td><td>" + out + "</td><td>" +
+                 (w.hours_on_site == null ? "—" : esc(hm(w.hours_on_site))) + "</td></tr>";
+        }).join("") + "</tbody></table>";
+    }
+    function crewSection(r) {
+      return '<p class="detail-head">Compare With Crew</p><div id="corr-crew">' + crewInner(r) + "</div>";
+    }
+    async function crewLoad(r) {
+      if (!r.project_id) return;
+      var got;
+      try { var rows = await Dash.getShifts(String(r.work_date).slice(0, 10), r.project_id); got = dropTest(Array.isArray(rows) ? rows : []); }
+      catch (e) { got = { err: (e && e.message) || String(e) }; }
+      if (!CORR.open || CORR.row !== r) return;
+      CORR.crew = got;
+      var box = document.getElementById("corr-crew");
+      if (box) box.innerHTML = crewInner(r);
+    }
+
     async function corrOpen(r, view, opts) {
       if (!r) return;
       // another row's menu while the panel is open (fix 4, 28 Oct 2026): it swapped
@@ -2038,6 +2088,7 @@
       corrRender();
       var el = document.getElementById("corr-panel");
       el.hidden = false; el.scrollTop = 0; el.focus();
+      crewLoad(r);                       // Compare With Crew: read beside the punches, painted when it arrives
       var list = await punchesOn(spec.workDate);
       if (!CORR.open || CORR.row !== r) return;
       CORR.punches = list.filter(function (x) { return x.staff_id === r.staff_id; })
@@ -2249,7 +2300,7 @@
             '<button type="button" class="btn btn-primary" data-cf-save' + (corrCanSave() ? "" : " disabled") + ">" + (CORR.busy ? "Saving…" : "Save Correction") + "</button>" +
             "</div>";
       }
-      el.innerHTML = head + note + times + hours + reason + standing + why + details + foot;
+      el.innerHTML = head + note + times + hours + reason + standing + why + details + crewSection(r) + foot;
       corrPaintPreview();
     }
     // the After area, one state at a time and never a dash (owner, 27 Oct 2026):

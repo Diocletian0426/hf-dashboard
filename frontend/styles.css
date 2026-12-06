@@ -3705,6 +3705,15 @@ button.switch.exc { box-shadow: 0 0 0 2px var(--amber-soft); border-color: var(-
 .corr-note { margin: 8px 0 12px; }
 .corr-panel .detail-head { font-size: 12px; color: var(--ink-2); margin: 14px 0 4px; text-transform: uppercase; letter-spacing: 0.04em; }
 .corr-panel .punch-lines li { font-size: 14px; padding: 7px 0; }
+/* Compare With Crew in the panel (owner, 7 Dec 2026): the same site, the same day, everyone's times */
+.corr-crew-head { margin: 0 0 6px; font-size: 13px; color: var(--ink-2); }
+.corr-crew-head b { color: var(--ink); }
+table.corr-crew { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 12px; }
+table.corr-crew th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--ink-3); background: transparent; position: static; }
+table.corr-crew th, table.corr-crew td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+table.corr-crew td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.corr-crew tr.is-me > td { background: var(--brand-soft); font-weight: 600; }
+table.corr-crew .crew-tag { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--ink-3); }
 .corr-panel .amend-note { margin-top: 8px; }
 .corr-panel .cf { margin-top: 6px; }
 .corr-panel .cf-times { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
