@@ -303,6 +303,12 @@
       <span class="muted" id="f-count"></span>
       <button type="button" class="btn ex-filter-btn" id="ex-filter-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ex-controls">Filters</button>
       <div class="ex-pop" id="ex-controls" role="dialog" aria-label="Filters" hidden>
+        <!-- the type of issue is a filter too (owner, 6 Dec 2026); it is the same choice as the buttons over the list -->
+        <label>Issue<select id="f-kind" aria-label="Issue">
+          <option value="">All Unresolved</option>
+          <option value="missed">Missing Punch-Out</option>
+          <option value="overlong">Long Shift</option>
+          <option value="long_open">Still Running</option></select></label>
         <label>Company<select id="f-company" aria-label="Company">
           <option value="">All Companies</option>
           <option value="HF-BP">HF Bored Piles Malaysia Sdn Bhd</option>
@@ -310,7 +316,7 @@
         <label>Site<select id="f-site" aria-label="Site"><option value="">All Sites</option></select></label>
         <div class="ex-field"><span class="ex-lab">Period</span>
           <div class="ex-ranges">
-            <button type="button" data-range="all">All Unresolved</button>
+            <button type="button" data-range="all">All Dates</button>
             <button type="button" data-range="month">This Month</button>
             <button type="button" data-range="last">Last Month</button>
             <button type="button" data-range="31">Last 31 Days</button>
@@ -973,7 +979,9 @@
     function renderActive() {
       var el = document.getElementById("ex-active"), btn = document.getElementById("ex-filter-btn");
       if (!el) return;
-      var tags = [];
+      var tags = [], fk = document.getElementById("f-kind");
+      if (fk && fk.value !== X.kind) fk.value = X.kind;          // the buttons over the list and this box say the same
+      if (X.kind) tags.push(KIND_LABEL[X.kind] || X.kind);
       if (X.company) tags.push(X.company === "HF-BP" ? "HF Bored Piles" : X.company);
       if (X.project) { var pj = (X.projects || []).filter(function (p) { return p.project_id === X.project; })[0]; tags.push(pj ? (pj.project_code || pj.project_name) : "One Site"); }
       if (!X.all && X.from && X.to) tags.push(UI.dstr(X.from) + " to " + UI.dstr(X.to));
@@ -1491,8 +1499,12 @@
         });
         document.getElementById("ex-active").addEventListener("click", function (ev) {
           if (!ev.target.closest("[data-filters-clear]")) return;
-          X.project = ""; X.company = ""; document.getElementById("f-site").value = ""; document.getElementById("f-company").value = "";
+          X.project = ""; X.company = ""; X.kind = ""; document.getElementById("f-site").value = ""; document.getElementById("f-company").value = "";
           if (!X.all) setAll(); else { renderStats(); renderRows(); renderPay(); }
+        });
+        document.getElementById("f-kind").addEventListener("change", function () {
+          X.kind = this.value;
+          renderStats(); renderRows();
         });
         document.getElementById("f-site").addEventListener("change", function () {
           X.project = this.value;
