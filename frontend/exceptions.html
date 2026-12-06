@@ -419,7 +419,6 @@
       act: null,              // { key, act, note, form, err, busy, invalid } — the answer being given
       crewCache: {},          // "date|projectId" -> rows | { err }
       ok: "", err: "",        // the result banner of the last action
-      crew: null,             // { key, picks: { rowKey: true }, note, busy, err } — a crew being confirmed together
       undo: null              // { staffId, workDate, shiftNo, kind, who } — Undo for the last acceptance
     };
 
@@ -648,15 +647,9 @@
           var others = rows.length - 1;
           inner = '<p class="ex-crew-head"><b>' + escHtml(r.project_name || UNKNOWN) + "</b> · " +
                   (others < 1 ? "Nobody Else" : others + (others === 1 ? " Other" : " Others")) + "</p>";
-          // the men of this crew who are also waiting as a Long Shift may be confirmed together
-          var pend = (r.kind === "overlong" && X.canEdit && !r.request_pending) ? crewPending(r) : [], pick = pend.length >= 2 ? crewPickState(r) : null;
-          var pendOf = function (w) { return pend.filter(function (x) { return x.staff_id === w.staff_id; })[0]; };
           if (rows.length) {
-            inner += '<table class="ex-crew-tbl"><thead><tr>' + (pick ? "<th></th>" : "") + '<th>Worker</th><th>In</th><th>Out</th><th>Hours</th></tr></thead><tbody>' +
+            inner += '<table class="ex-crew-tbl"><thead><tr>' + '<th>Worker</th><th>In</th><th>Out</th><th>Hours</th></tr></thead><tbody>' +
               rows.map(function (w) {
-                var px = pick ? pendOf(w) : null;
-                var tick = !pick ? "" : "<td>" + (px ? '<input type="checkbox" data-crew-pick="' + esc(rowKey(px)) + '"' + (pick.picks[rowKey(px)] ? " checked" : "") +
-                           (pick.busy ? " disabled" : "") + ' aria-label="Confirm ' + esc(w.full_name || "") + '">' : "") + "</td>";
                 var missed = (w.shifts || []).some(function (s) { return s && s.missed; });
                 var out = w.open_shift && !w.last_out_at ? '<span class="chip chip-warn">Still Open</span>'
                         : escHtml(timeWord(w.last_out_at, r.work_date));
@@ -665,11 +658,10 @@
                 if (w.flexible_hours) tags += ' <span class="chip badge-gray">Flexible Hours</span>';   // comes and goes at its own times
                 if (w.has_correction) tags += ' <span class="chip badge-gray">Corrected</span>';
                 if (Number(w.shift_count) > 1) tags += ' <span class="chip badge-gray">' + w.shift_count + " Shifts</span>";
-                return '<tr class="' + (w.staff_id === r.staff_id ? "ex-me" : "") + '">' + tick + "<td>" + escHtml(w.full_name || "—") +
+                return '<tr class="' + (w.staff_id === r.staff_id ? "ex-me" : "") + '"><td>' + escHtml(w.full_name || "—") +
                        "</td><td>" + escHtml(Dash.klTime(w.first_in_at)) + "</td><td>" + out + tags + "</td><td>" +
                        escHtml(w.hours_on_site == null ? "—" : hoursText(w.hours_on_site)) + "</td></tr>";
               }).join("") + "</tbody></table>";
-            if (pick) inner += crewGoHtml(r);
           }
         }
       }
@@ -680,8 +672,8 @@
        One press fills the Correct Times form; nothing is saved until the office presses
        Save there, and the form still shows the finish date and the hours. The choices:
          the time the worker reported (his answer to the phone's question)
-         the time his crew finished: the middle time of the other men who punched at the
-           SAME SITE that day (the site the punch shows, DB 0142), two men or more
+         the EARLIEST finish of the other men who punched at the SAME SITE that day (the site the
+           punch shows, DB 0142); owner, 7 Dec 2026: the earliest, not the middle (crewEarliest)
          the normal finish of the rule in force
        "Enter Another Time" is the Correct Times button. The system never fills one in itself. */
     function crewOf(r) {
@@ -692,22 +684,14 @@
     function suggestions(r) {
       var out = [], date = String(r.work_date).slice(0, 10);
       if (r.declared_out_at) out.push({ iso: r.declared_out_at, label: "Worker Reported", sub: "The time he gave on his phone" });
-      var crew = crewOf(r);
-      if (crew) {
-        var ends = crew.filter(function (w) { return w.staff_id !== r.staff_id && w.last_out_at && !w.open_shift && !(w.shifts || []).some(function (x) { return x && x.missed; }); })
-                       .map(function (w) { return new Date(w.last_out_at).getTime(); }).sort(function (a, b) { return a - b; });
-        if (ends.length >= 2) {
-          var mid = ends[Math.floor((ends.length - 1) / 2)];
-          out.push({ iso: new Date(Math.round(mid / 60000) * 60000).toISOString(), label: "Crew Finished",
-                     sub: ends.length + " workers · " + Dash.klTime(new Date(ends[0]).toISOString()) + " to " + Dash.klTime(new Date(ends[ends.length - 1]).toISOString()) });
-        }
-      }
+      var early = crewEarliest(r);
+      if (early) out.push(early);
       var u = Dash.ruleFor(RULES, r.company_code, r.work_date), end = u && u.day_end ? String(u.day_end).slice(0, 5) : "";
       if (end && !r.flexible_hours) out.push({ iso: date + "T" + end + ":00+08:00", label: "Normal Finish", sub: "The company work rule" });
       // a time before the punch-in is no finish
       return out.filter(function (x) { return !r.in_at || new Date(x.iso).getTime() > new Date(r.in_at).getTime(); });
     }
-    /* ---- A LONG SHIFT: THE CREW'S EARLIEST FINISH (owner, 7 Dec 2026) ----------------
+    /* ---- THE CREW'S EARLIEST FINISH: a long shift AND a missing punch-out (owner, 7 Dec 2026) ----
        A long shift is most often a man who forgot to punch out and tapped out the next
        morning. One press fills the Correct Times form with the EARLIEST punch-out among the
        other men who punched at the same site that day (worker A 6:30 PM, worker B 7:00 PM:
@@ -717,8 +701,9 @@
        punch-out. Correct Times stays beside it for any other time. */
     function crewEarliest(r) {
       var crew = crewOf(r);
-      if (!crew || !r.in_at || !r.out_at) return null;
-      var lo = new Date(r.in_at).getTime(), hi = new Date(r.out_at).getTime();
+      if (!crew || !r.in_at) return null;
+      // a missing punch-out has no punch-out of its own to stay under
+      var lo = new Date(r.in_at).getTime(), hi = r.out_at ? new Date(r.out_at).getTime() : Infinity;
       var ends = crew.filter(function (w) { return w.staff_id !== r.staff_id && w.last_out_at && !w.open_shift && !(w.shifts || []).some(function (x) { return x && x.missed; }); })
                      .map(function (w) { return new Date(w.last_out_at).getTime(); })
                      .filter(function (t) { return t > lo && t < hi; }).sort(function (a, b) { return a - b; });
@@ -747,59 +732,9 @@
       renderRows(); rulePreview(r);
     }
 
-    /* ---- A CREW'S LONG NIGHT: CONFIRM SEVERAL MEN TOGETHER (owner, 3 Dec 2026) ------
-       In Compare With Crew, every man of that site and day who is ALSO waiting as a Long
-       Shift gets a tick. One reason, one press: the existing confirm is sent once for each
-       ticked man, so each has his own record under the office's name and can be undone
-       alone. Confirming only; a time is corrected one man at a time. A man whose own
-       request is waiting is left out (it is answered first). */
-    function crewPending(r) {
-      var date = String(r.work_date).slice(0, 10);
-      return X.rows.filter(function (x) {
-        return x.kind === "overlong" && !x.request_pending && String(x.work_date).slice(0, 10) === date && x.project_id && x.project_id === r.project_id;
-      });
-    }
-    function crewPickState(r) {
-      var key = rowKey(r);
-      if (!X.crew || X.crew.key !== key) {
-        var picks = {}, mine = new Date(r.out_at || 0).getTime();
-        // ticked to begin with: the row itself and the men who finished within 30 minutes of him
-        crewPending(r).forEach(function (x) { picks[rowKey(x)] = rowKey(x) === key || Math.abs(new Date(x.out_at || 0).getTime() - mine) <= 30 * 60000; });
-        X.crew = { key: key, picks: picks, note: "", busy: false, err: "" };
-      }
-      return X.crew;
-    }
-    function crewGoHtml(r) {
-      var st = crewPickState(r), n = crewPending(r).filter(function (x) { return st.picks[rowKey(x)]; }).length;
-      return '<div class="ex-crew-go">' +
-        '<div class="ex-reasons">' + ACCEPT_REASONS.filter(function (t) { return t !== "Other"; }).map(function (t) {
-          return '<button type="button" data-crew-reason="' + esc(t) + '" aria-pressed="' + (st.note === t) + '"' + (st.busy ? " disabled" : "") + ">" + escHtml(t) + "</button>";
-        }).join("") + "</div>" +
-        '<button type="button" class="btn btn-primary" data-crew-go title="Each worker keeps his own record and can be undone alone."' + (st.busy || n < 2 ? " disabled" : "") + ">" +
-          (st.busy ? "Confirming…" : "Confirm " + n + " Workers’ Attendance") + "</button>" +
-        '<div class="ex-confirm-err" role="alert">' + escHtml(st.err || "") + "</div>" +
-      "</div>";
-    }
-    async function submitCrew(r) {
-      var st = crewPickState(r);
-      if (st.busy) return;
-      var rows = crewPending(r).filter(function (x) { return st.picks[rowKey(x)]; });
-      if (rows.length < 2) return;
-      if (!st.note) { st.err = "Pick a reason — it is recorded for each worker."; renderRows(); return; }
-      st.busy = true; st.err = ""; renderRows();
-      var done = [], failed = [];
-      for (var i = 0; i < rows.length; i++) {
-        var x = rows[i], res = null;
-        try { res = await Dash.acceptShiftAsPunched(x.staff_id, String(x.work_date).slice(0, 10), x.shift_no, "long", st.note); }
-        catch (e) { res = { ok: false, message: (e && e.message) || String(e) }; }
-        if (res && res.ok !== false) done.push(x.full_name || "—");
-        else failed.push((x.full_name || "—") + ": " + ((res && (res.message || res.code)) || "no answer"));
-      }
-      X.crew = null; X.act = null; X.undo = null;
-      X.ok = done.length ? "Attendance confirmed — " + done.length + (done.length === 1 ? " worker: " : " workers: ") + done.join(", ") + "." : "";
-      X.err = failed.length ? "Not confirmed, still waiting — " + failed.join("; ") : "";
-      await load(true);
-    }
+    // CONFIRMING SEVERAL MEN TOGETHER WAS HERE (3 Dec 2026) AND IS REMOVED (owner, 7 Dec 2026): the men of a
+    // crew punch out at different times, some well after the work ended, so one press paying all of them
+    // as punched could overpay. Compare With Crew is evidence only; each shift is answered on its own.
 
     // the answer: the buttons for this kind, and the form of the one pressed
     function settleHtml(r) {
@@ -944,7 +879,7 @@
     function closeDrawer() {
       var key = X.open;
       if (!key || (X.act && X.act.busy)) return;
-      X.open = null; X.act = null; X.crew = null;
+      X.open = null; X.act = null;
       renderRows();
       var tr = key ? document.querySelector('tr.ex-row[data-key="' + (window.CSS && CSS.escape ? CSS.escape(key) : key) + '"]') : null;
       if (tr) tr.focus();
@@ -1219,7 +1154,7 @@
       if (X.open === key) { X.open = null; X.act = null; renderRows(); return; }
       var r = byKey(key);
       if (!r) return;
-      X.open = key; X.act = null; X.crew = null;
+      X.open = key; X.act = null;
       X.openIndex = Math.max(0, sortRows(visibleRows()).map(rowKey).indexOf(key));
       renderRows();
       var dr = document.getElementById("ex-drawer"); if (dr && !X.act) dr.focus({ preventScroll: true });
@@ -1565,20 +1500,11 @@
         });
 
         var tbody = document.getElementById("ex-zone");       // the list AND the drawer: one set of handlers
-        tbody.addEventListener("change", function (ev) {
-          var pk = ev.target.getAttribute && ev.target.getAttribute("data-crew-pick");
-          if (pk && X.crew && !X.crew.busy) { X.crew.picks[pk] = ev.target.checked; X.crew.err = ""; renderRows(); }
-        });
         tbody.addEventListener("click", function (ev) {
           if (ev.target.closest("[data-drawer-close]")) { closeDrawer(); return; }
           // a suggested finish time: the Correct Times form opens with it
           var sg = ev.target.closest("button[data-sugg]");
           if (sg) { var sr = byKey(sg.getAttribute("data-key")); if (sr) useSuggestion(sr, sg.getAttribute("data-sugg")); return; }
-          // the crew: its reason, and the one press
-          var cq = ev.target.closest("button[data-crew-reason]");
-          if (cq && X.crew && !X.crew.busy) { X.crew.note = cq.getAttribute("data-crew-reason"); X.crew.err = ""; renderRows(); return; }
-          if (ev.target.closest("button[data-crew-go]")) { var gr = X.crew && byKey(X.crew.key); if (gr) submitCrew(gr); return; }
-          if (ev.target.closest("input[data-crew-pick]")) return;      // a tick is not a press on the row
           // a reason chip fills the note; Other clears it for typing
           var rb = ev.target.closest("button[data-reason]");
           if (rb && X.act && !X.act.busy) {
