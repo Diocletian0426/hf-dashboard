@@ -390,6 +390,24 @@
       return (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + " km";
     }
 
+    // WHERE A PUNCH WAS (owner, 9 Dec 2026): the site the punch itself was found at
+    // (the nearest pinned site whose circle covers it), never the site the worker
+    // is assigned to: nobody keeps the assignment up to date, so "85 km From Site"
+    // and "Wrong Site" only said the assignment was old. No site found = no site
+    // and no distance. Rows with no finding of their own (an office entry, a
+    // punch from before sites were detected) keep the site they were filed under.
+    function punchSite(p) {
+      if (!p) return null;
+      if (p.detected_project_id) {
+        return { id: p.detected_project_id, name: p.detected_project_name || "",
+                 code: p.detected_project_code || siteCode(p.detected_project_id, p.detected_project_name),
+                 dist: p.detected_distance_m };
+      }
+      var v = p.verification_status || "";
+      if (v === "low_accuracy" || v === "outside_geofence" || v === "no_site" || !p.project_id) return null;
+      return { id: p.project_id, name: p.project_name || "", code: siteCode(p.project_id, p.project_name), dist: p.distance_m };
+    }
+
     // A reason or a note somebody typed, shown starting with a capital. Display
     // only — what they typed is stored, and sent back into the form, untouched.
     function capFirst(t) { t = String(t || "").trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ""; }
@@ -1735,11 +1753,6 @@
         out.push('<span class="badge badge-gray" title="The phone was offline when this was ' +
           'tapped and sent it later. The time shown is when it was really tapped.">Synced Late</span>');
       }
-      if (p.wrong_site) {
-        var at = p.detected_project_code || p.detected_project_name;
-        out.push('<span class="badge badge-anomaly" title="Tapped nearer a different site than ' +
-          'the one this worker is assigned to.">Wrong Site' + (at ? " · " + esc(at) : "") + "</span>");
-      }
       return out.join(" ");
     }
 
@@ -1917,8 +1930,8 @@
       // the line as a tooltip for whoever is chasing a location dispute.
       var hasLoc = lat !== null && lat !== undefined && lng !== null && lng !== undefined;
       var coords = hasLoc ? Number(lat).toFixed(5) + ", " + Number(lng).toFixed(5) : "";
-      var d = plainDistance(p.distance_m);
-      var where = d ? d + " From Site" : "";
+      var ps = punchSite(p), d = ps ? plainDistance(ps.dist) : "";
+      var where = d ? d + " From " + (ps.code || "Site") : (ps && ps.code ? "At " + ps.code : "");
       if (coords) coords = "GPS " + coords;
       var note = (p.punched_by === "system" || v === "auto_closed") ? "" : capFirst(p.entry_note);
       var tail = [where, note ? "Note: " + note : ""].filter(Boolean).join(" · ");
@@ -2162,7 +2175,7 @@
       if (!p) return "";
       var lat = p.gps_lat !== undefined ? p.gps_lat : p.gps_latitude, lng = p.gps_lng !== undefined ? p.gps_lng : p.gps_longitude;
       if (lat === null || lat === undefined || lng === null || lng === undefined) return "";
-      var site = DIR[p.project_id] || {}, toSite = site.lat !== undefined && site.lat !== null && site.lng !== undefined && site.lng !== null;
+      var ps = punchSite(p), site = (ps && DIR[ps.id]) || {}, toSite = site.lat !== undefined && site.lat !== null && site.lng !== undefined && site.lng !== null;
       var href = toSite
         ? "https://www.google.com/maps/dir/?api=1&origin=" + lat + "," + lng + "&destination=" + site.lat + "," + site.lng
         : "https://www.google.com/maps?q=" + lat + "," + lng;
@@ -2175,13 +2188,13 @@
       var v = punch ? (punch.verification_status || "") : "";
       var words = !punch ? "" : (punch.punched_by === "system" || v === "auto_closed") ? "Auto Closed"
                 : (punch.punched_by === "office" || v === "office_closed") ? "Office" : checkWords(v);
-      var d = punch ? plainDistance(punch.distance_m) : "";
+      var ps = punchSite(punch), d = ps ? plainDistance(ps.dist) : "";
+      if (d && ps.code) d += " From " + ps.code;
       var extra = [];
       if (punch && punch.synced_late) extra.push("Synced Late");
-      if (punch && punch.wrong_site) extra.push("Wrong Site" + (punch.detected_project_code ? " · " + punch.detected_project_code : ""));
       var note = (punch && punch.punched_by !== "system" && v !== "auto_closed") ? capFirst(punch.entry_note) : "";
       // a check that is not Confirmed reads amber HERE (owner, 27 Oct 2026); the tables keep it grey
-      var warn = !!punch && words !== "Auto Closed" && words !== "Office" && (v !== "verified" || !!punch.wrong_site);
+      var warn = !!punch && words !== "Auto Closed" && words !== "Office" && v !== "verified";
       return '<span class="orig-time">' + esc(Dash.klTime(ts)) + "</span>" +
              (words ? '<span class="orig-check' + (warn ? " is-warn" : "") + '" title="' + esc(CHECK_HOVER[v] || "") + '">' +
                       esc([words + (d ? " · " + d : "")].concat(extra).join(" · ")) + mapLink(punch) + "</span>" : "") +
@@ -3206,13 +3219,14 @@
           document.getElementById("punch-rows").innerHTML = punches.length
             ? punches.map(function (p) {
                 var vCls = p.verification_status === "verified" ? "verified" : "anomaly";
+                var ps = punchSite(p);
                 return "<tr>" +
                   "<td>" + Dash.klDateTime(p.punched_at) + "</td>" +
                   // escaped like every other place on the page (fix 4, 28 Oct 2026)
                   "<td>" + esc(p.full_name || "") + "</td>" +
                   "<td>" + esc((p.punch_type || "").toUpperCase()) + "</td>" +
-                  '<td title="' + esc(p.project_name || "") + '">' + esc(siteCode(p.project_id, p.project_name) || "—") + "</td>" +
-                  '<td class="num">' + (plainDistance(p.distance_m) || "—") + "</td>" +
+                  '<td title="' + esc(ps ? ps.name : "") + '">' + esc((ps && ps.code) || "—") + "</td>" +
+                  '<td class="num">' + ((ps && plainDistance(ps.dist)) || "—") + "</td>" +
                   // a system- or office-closed punch-out is never removed any more:
                   // the office's ruling on the real time lives in the corrections
                   // layer and wins over it, with both left visible (0090)
