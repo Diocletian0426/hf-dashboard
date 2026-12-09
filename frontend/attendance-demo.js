@@ -215,15 +215,19 @@
     }
     out.push({
       staff_id: row.staff_id, punched_by: "worker",
-      // one late-synced tap and one wrong-site tap, so both badges have a home
+      // one late-synced tap, so its badge has a home; the "far" tap is a weak-signal
+      // punch found near another site than the assigned one (the page shows the site
+      // the punch was found at, never the assigned one: owner, 9 Dec 2026)
       synced_late: row.full_name.indexOf("Hawkeye") === 0,
-      wrong_site: far, detected_project_code: far ? SITES[0].code : null,
+      wrong_site: far, project_id: row.project_id,
+      detected_project_id: far ? SITES[0].id : null, detected_project_code: far ? SITES[0].code : null,
+      detected_project_name: far ? SITES[0].name : null, detected_distance_m: far ? 988 : null,
       punched_at: row.first_in_at, full_name: row.full_name, punch_type: "in",
       project_name: row.project_name,
       gps_lat: 3.3215 + wobble(row.full_name, row.work_date, 0.004),
       gps_lng: 101.5771 + wobble(row.full_name, row.work_date + "y", 0.004),
-      distance_m: far ? 840 : Math.round(12 + Math.abs(wobble(row.full_name, row.work_date, 60))),
-      verification_status: far ? "outside_geofence" : "verified"
+      distance_m: far ? 84709 : Math.round(12 + Math.abs(wobble(row.full_name, row.work_date, 60))),
+      verification_status: far ? "low_accuracy" : "verified"
     });
     if (row.last_out_at) {
       // Black Widow's punch-outs are office-entered, Thor's are auto-closed —
@@ -236,7 +240,7 @@
         entered_by_name: office ? "Nick Fury (demo)" : null,
         entry_note: office ? "forgot phone, supervisor confirmed" : null,
         punched_at: row.last_out_at, full_name: row.full_name, punch_type: "out",
-        project_name: row.project_name,
+        project_name: row.project_name, project_id: row.project_id,
         gps_lat: 3.3216 + wobble(row.full_name, row.work_date + "o", 0.004),
         gps_lng: 101.5773 + wobble(row.full_name, row.work_date + "p", 0.004),
         distance_m: Math.round(15 + Math.abs(wobble(row.full_name, row.work_date + "o", 60))),
