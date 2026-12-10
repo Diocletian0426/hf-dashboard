@@ -390,21 +390,24 @@
       return (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + " km";
     }
 
-    // WHERE A PUNCH WAS (owner, 9 Dec 2026): the site the punch itself was found at
-    // (the nearest pinned site whose circle covers it), never the site the worker
-    // is assigned to: nobody keeps the assignment up to date, so "85 km From Site"
-    // and "Wrong Site" only said the assignment was old. No site found = no site
-    // and no distance. Rows with no finding of their own (an office entry, a
-    // punch from before sites were detected) keep the site they were filed under.
+    // WHERE A PUNCH WAS (owner, 9 Dec 2026): never the site the worker is assigned
+    // to: nobody keeps the assignment up to date, so "85 km From Site" and "Wrong
+    // Site" only said the assignment was old. The database's own rule (0142,
+    // fn_punch_shown_site; the phone follows it from 0148):
+    //   Weak GPS Signal   the punch is FILED under the assigned site, so it is shown
+    //                     at the site its rough point was found in, or nowhere
+    //   everything else   where it was filed, which is measured from the punch
+    //                     itself: inside a circle = that site; Outside Site Area =
+    //                     the nearest site within 3 km, with the distance to it
     function punchSite(p) {
       if (!p) return null;
-      if (p.detected_project_id) {
+      if ((p.verification_status || "") === "low_accuracy") {
+        if (!p.detected_project_id) return null;
         return { id: p.detected_project_id, name: p.detected_project_name || "",
                  code: p.detected_project_code || siteCode(p.detected_project_id, p.detected_project_name),
                  dist: p.detected_distance_m };
       }
-      var v = p.verification_status || "";
-      if (v === "low_accuracy" || v === "outside_geofence" || v === "no_site" || !p.project_id) return null;
+      if (!p.project_id) return null;
       return { id: p.project_id, name: p.project_name || "", code: siteCode(p.project_id, p.project_name), dist: p.distance_m };
     }
 

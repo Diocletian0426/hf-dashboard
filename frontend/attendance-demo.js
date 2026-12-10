@@ -243,8 +243,9 @@
         project_name: row.project_name, project_id: row.project_id,
         gps_lat: 3.3216 + wobble(row.full_name, row.work_date + "o", 0.004),
         gps_lng: 101.5773 + wobble(row.full_name, row.work_date + "p", 0.004),
-        distance_m: Math.round(15 + Math.abs(wobble(row.full_name, row.work_date + "o", 60))),
-        verification_status: "verified"
+        // Hawkeye's punch-outs are outside every circle: filed at the nearest site, with its distance
+        distance_m: row.full_name.indexOf("Hawkeye") === 0 ? 2202 : Math.round(15 + Math.abs(wobble(row.full_name, row.work_date + "o", 60))),
+        verification_status: row.full_name.indexOf("Hawkeye") === 0 ? "outside_geofence" : "verified"
       });
     }
     return out;
