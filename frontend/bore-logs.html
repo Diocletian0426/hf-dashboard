@@ -97,7 +97,13 @@
     var LEVELS = [
       ["top_of_casing_level_m",   "Top of casing (TOC)",  "mRL"],
       ["piling_platform_level_m", "Platform level (EGL)", "mRL"],
+      // 0149: read off the concrete progress chart. Not required: a bore log
+      // without it is accepted and only stays out of a claim that pays
+      // concrete by length.
+      ["concrete_cast_level_m",   "Concrete cast level",  "mRL"],
       ["cut_off_level_m",         "Cut-off level",        "mRL", true],
+      // 0149: optional, only where the BQ pays hard layer boring.
+      ["hard_layer_level_m",      "Top of hard layer",    "mRL"],
       ["rock_socketing_level_m",  "Top of rock socket",   "mRL"],
       ["toe_level_m",             "Toe level",            "mRL", true]
     ];
