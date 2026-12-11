@@ -88,7 +88,9 @@
     // the four this login may open, and lights up on all of them.
     { href: "attendance.html",      label: "Attendance",      icon: "attendance", group: "att" },
     { href: "tests.html",           label: "Tests",           icon: "tests"      },
-    { href: "bore-logs.html",       label: "Bore Logs",       icon: "borelogs"   },
+    // Bore Logs is off the menu (owner, 11 Dec 2026) until the page is rebuilt
+    // for the claims work. The page and its PAGE_ACCESS entry stay, so a direct
+    // link still opens it for a login holding bore_logs.view.
     // only appears for logins holding users.view (the allowed() filter below)
     { href: "users.html",           label: "Users",           icon: "users"      }
   ];
