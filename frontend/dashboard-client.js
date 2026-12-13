@@ -1782,6 +1782,47 @@
     return q(sb.rpc("delete_claim", { p_claim_id: claimId }));
   }
 
+  // ---- claims drafted from bore logs (DB 0151) --------------------------------
+  // Same money gate as every claim call above. Each returns plain JSON.
+  //   getClaimablePiles     every cast pile of the project with its state:
+  //                         ready / after_period / incomplete / no_bore_log /
+  //                         nothing_tagged / claimed (+ what is missing)
+  //   draftClaimFromBoreLogs fills an open claim from confirmed bore logs
+  //                         (pileIds = only those piles; omit for all)
+  //   getClaimMeasurement   the measurement sheet, one row per pile in the claim
+  //   getClaimPileQuantities the pile rows behind each BQ line
+  //   getClaimLineExtras    { lines: worked totals + client notes, tags: what
+  //                         each BQ line measures }
+  function getClaimablePiles(projectId, periodTo) {
+    return q(sb.rpc("get_claimable_piles", { p_project_id: projectId, p_period_to: periodTo || null }));
+  }
+  function draftClaimFromBoreLogs(claimId, pileIds) {
+    return q(sb.rpc("draft_claim_from_bore_logs", { p_claim_id: claimId, p_pile_ids: pileIds || null }));
+  }
+  function removeClaimPile(claimId, pileId) {
+    return q(sb.rpc("remove_claim_pile", { p_claim_id: claimId, p_pile_id: pileId }));
+  }
+  function setClaimPileQty(claimId, bqItemId, pileId, qty, note) {
+    return q(sb.rpc("set_claim_pile_qty", {
+      p_claim_id: claimId, p_bq_item_id: bqItemId, p_pile_id: pileId, p_qty: qty, p_note: note || null
+    }));
+  }
+  // pileId null = the note sits on the BQ line (why the client did not allow it)
+  function setClaimNote(claimId, bqItemId, pileId, note) {
+    return q(sb.rpc("set_claim_note", {
+      p_claim_id: claimId, p_bq_item_id: bqItemId, p_pile_id: pileId || null, p_note: note || null
+    }));
+  }
+  function getClaimPileQuantities(claimId) {
+    return q(sb.rpc("get_claim_pile_quantities", { p_claim_id: claimId }));
+  }
+  function getClaimMeasurement(claimId) {
+    return q(sb.rpc("get_claim_measurement", { p_claim_id: claimId }));
+  }
+  function getClaimLineExtras(projectId) {
+    return q(sb.rpc("get_claim_line_extras", { p_project_id: projectId }));
+  }
+
   // ---- user administration (0070/0071) ---------------------------------------
   // The database checks the caller's PERMISSIONS on every call (users.view /
   // users.edit / users.create / users.manage) plus the rank rules — these
@@ -2187,6 +2228,14 @@
     certifyClaimLine: certifyClaimLine,
     setClaimStatus: setClaimStatus,
     deleteClaim: deleteClaim,
+    getClaimablePiles: getClaimablePiles,
+    draftClaimFromBoreLogs: draftClaimFromBoreLogs,
+    removeClaimPile: removeClaimPile,
+    setClaimPileQty: setClaimPileQty,
+    setClaimNote: setClaimNote,
+    getClaimPileQuantities: getClaimPileQuantities,
+    getClaimMeasurement: getClaimMeasurement,
+    getClaimLineExtras: getClaimLineExtras,
 
     getBoreLogSubmissions: getBoreLogSubmissions,
     getBoreLogSubmission: getBoreLogSubmission,
