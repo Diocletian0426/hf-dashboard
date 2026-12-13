@@ -53,7 +53,12 @@
     // shared claims state — survives every re-render between edits
     var CL = {
       projectId: null, p: null, sum: null, register: [], bq: [],
-      linesByClaim: {}, open: {}, edit: null, err: "", ok: ""
+      linesByClaim: {}, open: {}, edit: null, err: "", ok: "",
+      // DB 0151: claims drafted from bore logs
+      extras: {},      // claim_id -> { bq_item_id -> { qty_from_piles, certified_note, piles } }
+      tags: {},        // bq_item_id -> what the line measures
+      claimable: [],   // every cast pile and whether it can be claimed
+      meas: {}         // claim_no -> { sheet: [...], qtys: [...] }, loaded on demand
     };
     function claimByNo(no) {
       return CL.register.find(function (c) { return c.claim_no === Number(no); });
@@ -63,7 +68,134 @@
     }
 
     var claimsSummaryCards = ClaimsUI.summaryCards;
-    var claimLinesTable = ClaimsUI.linesTable;
+    function claimLinesTable(lines, claim) {
+      return ClaimsUI.linesTable(lines, claim ? (CL.extras[claim.claim_id] || {}) : null);
+    }
+
+    // ---- claims drafted from bore logs (DB 0151) ----
+    var STATE_LABEL = {
+      ready: "Ready", after_period: "After Period", incomplete: "Figure Missing",
+      no_bore_log: "No Bore Log", nothing_tagged: "No BQ Line", claimed: "Claimed"
+    };
+    var STATE_ORDER = ["ready", "incomplete", "no_bore_log", "nothing_tagged", "claimed"];
+    function n3(v) { return (v === null || v === undefined || v === "") ? "—" : Number(v).toFixed(3); }
+    function n2(v) { return (v === null || v === undefined || v === "") ? "—" : Number(v).toFixed(2); }
+
+    // what can go into the next claim, and what is waiting and why
+    function readyPanel() {
+      if (!CL.claimable.length) return "";
+      var by = {};
+      CL.claimable.forEach(function (x) { (by[x.state] = by[x.state] || []).push(x); });
+      var chips = STATE_ORDER.filter(function (s) { return by[s]; }).map(function (s) {
+        return '<span class="chip">' + STATE_LABEL[s] + " " + by[s].length + "</span>";
+      }).join(" ");
+      var rows = STATE_ORDER.filter(function (s) { return by[s] && s !== "claimed"; }).map(function (s) {
+        return by[s].map(function (x) {
+          return "<tr><td>" + escHtml(x.pile_mark_no) + "</td><td>" + escHtml(x.zone || "") + "</td>" +
+                 "<td>" + dstr(x.cast_date) + "</td><td>" + STATE_LABEL[s] + "</td>" +
+                 "<td>" + escHtml(x.missing ? x.missing.charAt(0).toUpperCase() + x.missing.slice(1) : "") + "</td></tr>";
+        }).join("");
+      }).join("");
+      return '<details class="zone"' + (CL.open.__ready ? " open" : "") + ' data-panel="ready">' +
+        '<summary><span class="zone-name">Ready To Claim</span><span class="zone-count">' + chips + "</span></summary>" +
+        (rows
+          ? '<div class="table-wrap"><table><thead><tr><th>Pile</th><th>Zone</th><th>Cast</th><th>Status</th><th>Missing</th></tr></thead><tbody>' +
+            rows + "</tbody></table></div>"
+          : '<div class="muted-line" style="padding:8px 12px">Every cast pile is claimed.</div>') +
+        "</details>";
+    }
+
+    // MEASUREMENT: the sheet (one row per pile, zone sub-totals) and under it
+    // the figure claimed for each pile on each BQ line, which the office may change.
+    function measurementView(claim) {
+      var m = CL.meas[claim.claim_no];
+      if (!m) return '<div class="muted-line" style="padding:8px 12px">Loading…</div>';
+      var close = '<div class="claim-actions"><button type="button" data-action="cancel-edit">Close</button></div>';
+      if (!m.sheet.length) {
+        return '<div class="muted-line" style="padding:8px 12px">No pile is in this claim yet.</div>' + close;
+      }
+      var open = claim.status === "submitted";
+      var SUM = ["depth_of_bore_m", "bore_in_soil_m", "bore_in_hard_layer_m", "rock_socketing_m",
+                 "pile_effective_length_m", "concreted_length_m", "theoretical_concrete_m3",
+                 "actual_concrete_m3", "permanent_casing_length_m", "temporary_casing_length_m"];
+      function steelKg(r) { return r.steel && r.steel.total_kg !== undefined ? Number(r.steel.total_kg) : null; }
+      function bySize(r) {
+        if (!r.steel || !r.steel.by_size) return "";
+        return Object.keys(r.steel.by_size).sort().map(function (k) { return k + " " + Math.round(r.steel.by_size[k]); }).join(" · ");
+      }
+      function totalRow(label, list) {
+        var c = SUM.map(function (k) {
+          var s = 0, any = false;
+          list.forEach(function (r) { if (r[k] !== null && r[k] !== undefined) { s += Number(r[k]); any = true; } });
+          return '<td class="num"><strong>' + (any ? (k.indexOf("m3") > -1 ? n2(s) : n3(s)) : "—") + "</strong></td>";
+        }).join("");
+        var kg = 0; list.forEach(function (r) { kg += steelKg(r) || 0; });
+        return '<tr><td colspan="11"><strong>' + escHtml(label) + " · " + list.length +
+               (list.length === 1 ? " Pile" : " Piles") + "</strong></td>" + c +
+               '<td class="num"><strong>' + Math.round(kg) + "</strong></td><td></td><td></td>" + (open ? "<td></td>" : "") + "</tr>";
+      }
+      var zones = [], byZone = {};
+      m.sheet.forEach(function (r) {
+        var z = r.zone || "";
+        if (!byZone[z]) { byZone[z] = []; zones.push(z); }
+        byZone[z].push(r);
+      });
+      var body = zones.map(function (z) {
+        return byZone[z].map(function (r) {
+          return "<tr><td>" + escHtml(r.pile_mark_no) + "</td><td>" + escHtml(z) + "</td>" +
+            "<td>" + dstr(r.cast_date) + "</td>" +
+            '<td class="num">' + (r.diameter_mm || "—") + "</td>" +
+            '<td class="num">' + n3(r.top_of_casing_level_m) + "</td>" +
+            '<td class="num">' + n3(r.piling_platform_level_m) + "</td>" +
+            '<td class="num">' + n3(r.concrete_cast_level_m) + "</td>" +
+            '<td class="num">' + n3(r.cut_off_level_m) + "</td>" +
+            '<td class="num">' + n3(r.hard_layer_level_m) + "</td>" +
+            '<td class="num">' + n3(r.rock_socketing_level_m) + "</td>" +
+            '<td class="num">' + n3(r.toe_level_m) + "</td>" +
+            SUM.map(function (k) { return '<td class="num">' + (k.indexOf("m3") > -1 ? n2(r[k]) : n3(r[k])) + "</td>"; }).join("") +
+            '<td class="num">' + (steelKg(r) === null ? "—" : Math.round(steelKg(r))) + "</td>" +
+            "<td>" + escHtml(bySize(r)) + "</td>" +
+            "<td>" + (r.figures_agreed ? '<span class="chip" title="' + esc(r.agreed_basis || "") + '">Agreed</span>' : "") + "</td>" +
+            (open ? '<td><button type="button" data-action="remove-pile" data-claim="' + claim.claim_no +
+                    '" data-pile="' + r.pile_id + '">Remove</button></td>' : "") +
+            "</tr>";
+        }).join("") + (zones.length > 1 ? totalRow(z, byZone[z]) : "");
+      }).join("") + totalRow("Total", m.sheet);
+
+      var sheet = '<div class="table-wrap table-sticky-first"><table><thead><tr>' +
+        "<th>Pile</th><th>Zone</th><th>Date</th>" +
+        ["Dia mm", "TOC", "PL", "Cast Level", "COL", "Hard Layer", "Rock Level", "Toe",
+         "Depth Of Bore", "Bore In Soil", "Bore In Hard Layer", "Rock Socketing", "Effective Length",
+         "Concreted Length", "Theoretical m³", "Actual m³", "Perm Casing", "Temp Casing", "Steel kg"]
+          .map(function (h) { return '<th class="num">' + h + "</th>"; }).join("") +
+        "<th>By Bar Size kg</th><th></th>" + (open ? "<th></th>" : "") +
+        "</tr></thead><tbody>" + body + "</tbody></table></div>";
+
+      var qrows = m.qtys.map(function (q) {
+        var key = q.bq_item_id + "|" + q.pile_id;
+        return "<tr>" +
+          "<td>" + escHtml(q.item_code || "") + "</td>" +
+          "<td>" + escHtml(q.pile_mark_no) + "</td>" +
+          "<td>" + escHtml(q.unit || "") + "</td>" +
+          '<td class="num">' + n3(q.qty_measured) + "</td>" +
+          '<td class="num">' + (open
+            ? '<input class="pq" type="number" step="0.001" min="0" data-key="' + key + '" data-old="' + q.qty_claimed + '" value="' + q.qty_claimed + '">'
+            : n3(q.qty_claimed)) + "</td>" +
+          "<td>" + (open
+            ? '<input class="pq-note" type="text" data-key="' + key + '" data-old="' + esc(q.override_note || "") + '" value="' + esc(q.override_note || "") + '" placeholder="Why it differs">'
+            : escHtml(q.override_note || "")) + "</td>" +
+          '<td><input class="pq-client" type="text" data-key="' + key + '" data-old="' + esc(q.client_note || "") + '" value="' + esc(q.client_note || "") + '" placeholder="Why not allowed"></td>' +
+          "</tr>";
+      }).join("");
+      var qtable = '<h3 class="section-title" style="margin-top:14px">Quantity By Pile</h3>' +
+        '<div class="table-wrap"><table><thead><tr><th>#</th><th>Pile</th><th>Unit</th>' +
+        '<th class="num">Bore Log</th><th class="num">Claimed</th><th>Note</th><th>Client Note</th></tr></thead>' +
+        "<tbody>" + qrows + "</tbody></table></div>" +
+        '<div class="claim-actions">' +
+        '<button type="button" data-action="save-piles" data-claim="' + claim.claim_no + '">Save Changes</button>' +
+        '<button type="button" data-action="cancel-edit">Close</button></div>';
+      return sheet + qtable;
+    }
 
     // EDIT LINES: one qty input per BQ item (blank/0 = not claimed this claim);
     // per-line amount and the claim total recompute live as you type.
@@ -99,6 +231,11 @@
              '<span class="muted-line">blank or 0 = not claimed (an uncertified line is removed)</span></div>';
     }
 
+    function noteOf(claim, itemId) {
+      var x = (CL.extras[claim.claim_id] || {})[itemId];
+      return (x && x.certified_note) || "";
+    }
+
     // CERTIFY: inputs only for the lines this claim actually claimed.
     function claimCertifyTable(claim) {
       var lines = CL.linesByClaim[claim.claim_no] || [];
@@ -116,12 +253,14 @@
           '<td class="num">' + l.qty_claimed + "</td>" +
           '<td class="num"><input class="qty" type="number" step="0.01" min="0"' +
             ' data-item="' + l.bq_item_id + '" data-old="' + val + '" value="' + val + '" placeholder="—"></td>' +
+          '<td><input class="cert-note" type="text" data-item="' + l.bq_item_id + '" data-old="' +
+            esc(noteOf(claim, l.bq_item_id)) + '" value="' + esc(noteOf(claim, l.bq_item_id)) + '" placeholder="Why not allowed"></td>' +
         "</tr>";
       }).join("");
       return '<table class="claim-lines">' +
              "<thead><tr><th>#</th><th>Description</th><th>Unit</th>" +
              '<th class="num">Rate</th><th class="num">Claimed</th>' +
-             '<th class="num">Certified qty</th></tr></thead>' +
+             '<th class="num">Certified qty</th><th>Client Note</th></tr></thead>' +
              "<tbody>" + rows + "</tbody></table>" +
              '<div class="claim-actions">' +
              '<label>certified date <input type="date" id="certify-date" value="' +
@@ -160,11 +299,16 @@
     }
 
     function claimActionsBar(claim) {
-      var b = [
+      var b = [];
+      // only an open claim can be drafted (the database refuses a certified one)
+      if (claim.status === "submitted")
+        b.push('<button type="button" data-action="draft-claim" data-claim="' + claim.claim_no + '">Draft From Bore Logs</button>');
+      b.push('<button type="button" data-action="measure" data-claim="' + claim.claim_no + '">Measurement</button>');
+      b = b.concat([
         '<button type="button" data-action="edit-lines" data-claim="' + claim.claim_no + '">Edit lines</button>',
         '<button type="button" data-action="certify" data-claim="' + claim.claim_no + '">Certify…</button>',
         '<button type="button" data-action="edit-header" data-claim="' + claim.claim_no + '">Claim info…</button>'
-      ];
+      ]);
       if (claim.status === "certified")
         b.push('<button type="button" data-action="mark-paid" data-claim="' + claim.claim_no + '">Mark paid</button>');
       if (claim.status === "paid")
@@ -181,8 +325,9 @@
         var editing = (CL.edit && CL.edit.claimNo === c.claim_no) ? CL.edit.mode : null;
         if (editing === "lines")   return claimLinesEditTable(c);
         if (editing === "certify") return claimCertifyTable(c);
-        if (editing === "header")  return claimHeaderForm(c) + claimLinesTable(CL.linesByClaim[c.claim_no] || []);
-        return claimActionsBar(c) + claimLinesTable(CL.linesByClaim[c.claim_no] || []);
+        if (editing === "measure") return measurementView(c);
+        if (editing === "header")  return claimHeaderForm(c) + claimLinesTable(CL.linesByClaim[c.claim_no] || [], c);
+        return claimActionsBar(c) + claimLinesTable(CL.linesByClaim[c.claim_no] || [], c);
       });
     }
 
@@ -195,8 +340,17 @@
         Dash.getClaimSummaries(),
         Dash.getClaimRegister(CL.projectId),
         Dash.getBqStatus(CL.projectId),
-        Dash.getClaimLines(CL.projectId)
+        Dash.getClaimLines(CL.projectId),
+        // DB 0151. A refusal here must not take the whole page down with it.
+        Dash.getClaimLineExtras(CL.projectId).catch(function () { return null; }),
+        Dash.getClaimablePiles(CL.projectId, null).catch(function () { return []; })
       ]);
+      CL.extras = {}; CL.tags = {};
+      ((res[4] && res[4].lines) || []).forEach(function (x) {
+        (CL.extras[x.claim_id] = CL.extras[x.claim_id] || {})[x.bq_item_id] = x;
+      });
+      ((res[4] && res[4].tags) || []).forEach(function (x) { CL.tags[x.bq_item_id] = x; });
+      CL.claimable = res[5] || [];
       CL.sum = res[0].find(function (s) { return s.project_id === CL.projectId; }) || null;
       CL.register = res[1];
       CL.bq = res[2];
@@ -236,7 +390,7 @@
           '<button type="button" data-action="new-claim-form">+ New claim</button></div>';
 
       el.innerHTML =
-        err + ok + (CL.sum ? claimsSummaryCards(CL.sum) : "") + honesty + newBtn +
+        err + ok + (CL.sum ? claimsSummaryCards(CL.sum) : "") + honesty + readyPanel() + newBtn +
         '<h2 class="section-title">Claim register (' + CL.register.length + ")</h2>" +
         claimRegisterTable() + bqStatusBlock(CL.bq);
       updateLiveTotals(el);
@@ -313,6 +467,11 @@
       try {
         for (var i = 0; i < changes.length; i++)
           await Dash.certifyClaimLine(c.claim_id, changes[i].item, changes[i].qty);
+        var notes = el.querySelectorAll("input.cert-note");
+        for (var j = 0; j < notes.length; j++) {
+          if (notes[j].value !== notes[j].getAttribute("data-old"))
+            await Dash.setClaimNote(c.claim_id, notes[j].getAttribute("data-item"), null, notes[j].value);
+        }
         await Dash.setClaimStatus(c.claim_id, "certified", date);
         CL.err = ""; CL.ok = "Claim #" + c.claim_no + " certified."; CL.edit = null;
       } catch (e) { CL.err = (e && e.message) || String(e); CL.ok = ""; }
@@ -331,6 +490,75 @@
         });
         CL.err = ""; CL.ok = "Claim #" + c.claim_no + " info saved."; CL.edit = null;
       } catch (e) { CL.err = (e && e.message) || String(e); CL.ok = ""; }
+      await refreshClaims();
+    }
+
+    // ---- claims drafted from bore logs (DB 0151) ----
+    async function loadMeasurement(c) {
+      var r = await Promise.all([Dash.getClaimMeasurement(c.claim_id), Dash.getClaimPileQuantities(c.claim_id)]);
+      CL.meas[c.claim_no] = { sheet: r[0] || [], qtys: r[1] || [] };
+    }
+
+    async function actDraft(c) {
+      try {
+        var r = await Dash.draftClaimFromBoreLogs(c.claim_id, null);
+        CL.err = "";
+        CL.ok = r.piles_added
+          ? "Claim #" + c.claim_no + ": " + r.piles_added + (r.piles_added === 1 ? " pile" : " piles") + " added from bore logs."
+          : "Claim #" + c.claim_no + ": no new pile to add.";
+        delete CL.meas[c.claim_no];
+      } catch (e) { CL.err = (e && e.message) || String(e); CL.ok = ""; }
+      await refreshClaims();
+    }
+
+    async function actOpenMeasure(c) {
+      CL.edit = { mode: "measure", claimNo: c.claim_no }; CL.open[c.claim_no] = true;
+      renderClaims();
+      try { await loadMeasurement(c); CL.err = ""; }
+      catch (e) { CL.err = (e && e.message) || String(e); CL.edit = null; }
+      renderClaims();
+    }
+
+    async function actRemovePile(c, pileId) {
+      try {
+        await Dash.removeClaimPile(c.claim_id, pileId);
+        CL.err = ""; CL.ok = "Pile removed from claim #" + c.claim_no + ".";
+        await loadMeasurement(c);
+      } catch (e) { CL.err = (e && e.message) || String(e); CL.ok = ""; }
+      await refreshClaims();
+    }
+
+    async function actSavePiles(c) {
+      var el = document.getElementById("claims");
+      var saved = 0;
+      try {
+        var qs = el.querySelectorAll("input.pq");
+        for (var i = 0; i < qs.length; i++) {
+          var key = qs[i].getAttribute("data-key"), ids = key.split("|");
+          var noteEl = el.querySelector('input.pq-note[data-key="' + key + '"]');
+          var qtyChanged = Number(qs[i].value) !== Number(qs[i].getAttribute("data-old"));
+          var noteChanged = noteEl && noteEl.value !== noteEl.getAttribute("data-old");
+          if (qtyChanged || noteChanged) {
+            if (qs[i].value === "") throw new Error("A claimed figure is blank. Type 0 or remove the pile.");
+            await Dash.setClaimPileQty(c.claim_id, ids[0], ids[1], Number(qs[i].value), noteEl ? noteEl.value : null);
+            saved++;
+          }
+        }
+        var cs = el.querySelectorAll("input.pq-client");
+        for (var k = 0; k < cs.length; k++) {
+          if (cs[k].value !== cs[k].getAttribute("data-old")) {
+            var id2 = cs[k].getAttribute("data-key").split("|");
+            await Dash.setClaimNote(c.claim_id, id2[0], id2[1], cs[k].value);
+            saved++;
+          }
+        }
+        CL.err = ""; CL.ok = saved ? "Claim #" + c.claim_no + " measurement saved." : "";
+      } catch (e) {
+        var msg = (e && e.message) || String(e);
+        CL.err = msg === "note_required" ? "A changed figure needs a note saying why." : msg;
+        CL.ok = "";
+      }
+      try { await loadMeasurement(c); } catch (e2) {}
       await refreshClaims();
     }
 
@@ -367,6 +595,10 @@
         else if (act === "edit-lines")   { CL.edit = { mode: "lines",   claimNo: c.claim_no }; CL.open[c.claim_no] = true; renderClaims(); }
         else if (act === "certify")      { CL.edit = { mode: "certify", claimNo: c.claim_no }; CL.open[c.claim_no] = true; renderClaims(); }
         else if (act === "edit-header")  { CL.edit = { mode: "header",  claimNo: c.claim_no }; CL.open[c.claim_no] = true; renderClaims(); }
+        else if (act === "draft-claim")  { await actDraft(c); }
+        else if (act === "measure")      { await actOpenMeasure(c); }
+        else if (act === "remove-pile")  { await actRemovePile(c, btn.getAttribute("data-pile")); }
+        else if (act === "save-piles")   { await actSavePiles(c); }
         else if (act === "create-claim") { await actCreateClaim(); }
         else if (act === "save-lines")   { await actSaveLines(c); }
         else if (act === "save-certify") { await actSaveCertify(c); }
@@ -416,6 +648,9 @@
 
         var el = document.getElementById("claims");
         el.addEventListener("click", onClaimsClick);
+        el.addEventListener("toggle", function (ev) {
+          if (ev.target.getAttribute && ev.target.getAttribute("data-panel") === "ready") CL.open.__ready = ev.target.open;
+        }, true);
         el.addEventListener("input", function (ev) {
           if (ev.target.classList && ev.target.classList.contains("qty")) updateLiveTotals(el);
         });
