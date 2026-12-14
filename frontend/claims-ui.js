@@ -42,23 +42,22 @@
 
   // the lines INSIDE one claim, laid out like page 2 of the paper IPC:
   // PREVIOUS qty | THIS CLAIM qty | CUMULATIVE qty per BQ item
-  // extras (claims.html only, DB 0151): bq_item_id -> { qty_from_piles,
-  // certified_note }. With it the table gains "From Bore Logs" (the total
-  // worked from the piles, marked when the office typed a different one) and,
-  // once certified, the difference and the client's reason. The hub calls
-  // this without extras and gets the table it always had.
+  // extras (claims.html only, DB 0151): bq_item_id -> { qty_from_piles }.
+  // With it the table gains "From Bore Logs": the total worked from the piles,
+  // marked Changed when the office typed a different one. The hub calls this
+  // without extras and gets the table it always had. What the client did not
+  // certify, and why, is its own table on claims.html (certifiedBreakdown):
+  // three more columns here pushed the table off the side of the page.
   ClaimsUI.linesTable = function (lines, extras) {
     if (!lines.length) {
       return '<div class="muted-line" style="padding:8px 12px">No lines recorded for this claim.</div>';
     }
-    var hasExtras = !!extras;
     extras = extras || {};
     var certAny = false, totalThis = 0, totalCert = 0;
     var fromAny = lines.some(function (l) {
       var x = extras[l.bq_item_id]; return x && x.qty_from_piles !== null && x.qty_from_piles !== undefined;
     });
     lines.forEach(function (l) { if (l.qty_certified !== null) certAny = true; });
-    var showDiff = certAny && hasExtras;
     var rows = lines.map(function (l) {
       totalThis += Number(l.amount_claimed) || 0;
       totalCert += Number(l.amount_certified) || 0;
@@ -67,15 +66,7 @@
       if (fromAny) {
         var fp = (x.qty_from_piles === null || x.qty_from_piles === undefined) ? null : Number(x.qty_from_piles);
         fromCell = '<td class="num">' + (fp === null ? "—"
-          : fp + (fp !== Number(l.qty_claimed) ? ' <span class="chip" title="The office typed a different total">Changed</span>' : "")) + "</td>";
-      }
-      var diffCells = "";
-      if (showDiff) {
-        var d = l.qty_certified === null ? null : Number(l.qty_claimed) - Number(l.qty_certified);
-        var dRm = l.qty_certified === null ? null : (Number(l.amount_claimed) || 0) - (Number(l.amount_certified) || 0);
-        diffCells = '<td class="num">' + (d === null ? "—" : Math.round(d * 100) / 100) + "</td>" +
-                    '<td class="num">' + (dRm === null ? "—" : UI.fmtRM(dRm)) + "</td>" +
-                    '<td class="wrap">' + UI.escHtml(x.certified_note || "") + "</td>";
+          : fp + (fp !== Number(l.qty_claimed) ? ' <span class="badge badge-gray" title="The office typed a different total">Changed</span>' : "")) + "</td>";
       }
       return "<tr>" +
         "<td>" + UI.escHtml(l.item_code || "") + "</td>" +
@@ -88,22 +79,19 @@
         '<td class="num">' + l.cum_qty_claimed + "</td>" +
         '<td class="num">' + UI.fmtRM(l.amount_claimed) + "</td>" +
         '<td class="num">' + (l.qty_certified === null ? "—" : l.qty_certified) + "</td>" +
-        diffCells +
       "</tr>";
     }).join("");
     return '<table class="claim-lines">' +
            "<thead><tr><th>#</th><th>Description</th><th>Unit</th>" +
            '<th class="num">Rate</th><th class="num">Previous</th>' +
            (fromAny ? '<th class="num">From Bore Logs</th>' : "") +
-           '<th class="num">This claim</th><th class="num">Cumulative</th>' +
-           '<th class="num">Amount</th><th class="num">Certified qty</th>' +
-           (showDiff ? '<th class="num">Not Certified</th><th class="num">Not Certified RM</th><th>Client Note</th>' : "") +
+           '<th class="num">This Claim</th><th class="num">Cumulative</th>' +
+           '<th class="num">Amount</th><th class="num">Certified Qty</th>' +
            "</tr></thead>" +
            "<tbody>" + rows + "</tbody>" +
-           '<tfoot><tr><td colspan="' + (fromAny ? 8 : 7) + '">This claim total</td>' +
+           '<tfoot><tr><td colspan="' + (fromAny ? 8 : 7) + '">This Claim Total</td>' +
            '<td class="num">' + UI.fmtRM(totalThis) + "</td>" +
            '<td class="num">' + (certAny ? UI.fmtRM(totalCert) : "—") + "</td>" +
-           (showDiff ? '<td></td><td class="num">' + UI.fmtRM(totalThis - totalCert) + "</td><td></td>" : "") +
            "</tr></tfoot></table>";
   };
 
@@ -156,7 +144,7 @@
         '<td class="num">' + UI.fmtRM(b.amount) + "</td>" +
         '<td class="num">' + b.cum_qty_claimed +
           (Number(b.contract_qty) > 0 && Number(b.cum_qty_claimed) > Number(b.contract_qty)
-            ? ' <span class="chip" title="Claimed to date is above the BQ quantity">Over BQ</span>' : "") + "</td>" +
+            ? ' <span class="badge badge-gray" title="Claimed to date is above the BQ quantity">Over BQ</span>' : "") + "</td>" +
         '<td class="num">' + (b.cum_qty_certified === null ? "—" : b.cum_qty_certified) + "</td>" +
         '<td class="num">' + UI.fmtPct(b.pct_certified) + "</td>" +
       "</tr>";

@@ -105,6 +105,54 @@
         "</details>";
     }
 
+    // CERTIFIED BREAKDOWN (owner, 10 Dec 2026): what the client certified against
+    // what was claimed, line by line, for this claim and to date, with the reason.
+    // "To date" adds up this claim and every earlier one; an earlier claim that
+    // is not certified yet counts as claimed and not certified.
+    function certifiedBreakdown(claim) {
+      var lines = CL.linesByClaim[claim.claim_no] || [];
+      if (!lines.some(function (l) { return l.qty_certified !== null; })) return "";
+      function r2(v) { return Math.round(v * 100) / 100; }
+      var tThis = 0, tCum = 0;
+      var rows = lines.map(function (l) {
+        var rate = l.rate === null ? 0 : Number(l.rate);
+        var cert = l.qty_certified === null ? null : Number(l.qty_certified);
+        var notQty = cert === null ? Number(l.qty_claimed) : Number(l.qty_claimed) - cert;
+        var cumCert = 0;
+        Object.keys(CL.linesByClaim).forEach(function (no) {
+          if (Number(no) > claim.claim_no) return;
+          CL.linesByClaim[no].forEach(function (x) {
+            if (x.bq_item_id === l.bq_item_id && x.qty_certified !== null) cumCert += Number(x.qty_certified);
+          });
+        });
+        var cumNot = Number(l.cum_qty_claimed) - cumCert;
+        tThis += notQty * rate; tCum += cumNot * rate;
+        return "<tr>" +
+          "<td>" + escHtml(l.item_code || "") + "</td>" +
+          '<td class="wrap">' + escHtml(l.description) + "</td>" +
+          "<td>" + escHtml(l.unit || "") + "</td>" +
+          '<td class="num">' + l.qty_claimed + "</td>" +
+          '<td class="num">' + (cert === null ? "—" : cert) + "</td>" +
+          '<td class="num">' + (r2(notQty) ? "<strong>" + r2(notQty) + "</strong>" : "0") + "</td>" +
+          '<td class="num">' + (r2(notQty * rate) ? "<strong>" + fmtRM(notQty * rate) + "</strong>" : "—") + "</td>" +
+          '<td class="num">' + l.cum_qty_claimed + "</td>" +
+          '<td class="num">' + r2(cumCert) + "</td>" +
+          '<td class="num">' + (r2(cumNot * rate) ? fmtRM(cumNot * rate) : "—") + "</td>" +
+          '<td class="wrap">' + escHtml(noteOf(claim, l.bq_item_id)) + "</td>" +
+        "</tr>";
+      }).join("");
+      return '<h3 class="section-title" style="margin:14px 12px 6px">Certified Breakdown</h3>' +
+        '<table class="claim-lines"><thead>' +
+        '<tr><th colspan="3"></th><th class="num" colspan="4">This Claim</th><th class="num" colspan="3">To Date</th><th></th></tr>' +
+        "<tr><th>#</th><th>Description</th><th>Unit</th>" +
+        '<th class="num">Claimed</th><th class="num">Certified</th><th class="num">Not Certified</th><th class="num">Not Certified RM</th>' +
+        '<th class="num">Claimed</th><th class="num">Certified</th><th class="num">Not Certified RM</th>' +
+        "<th>Client Note</th></tr></thead>" +
+        "<tbody>" + rows + "</tbody>" +
+        '<tfoot><tr><td colspan="6">Not Certified Total</td><td class="num">' + fmtRM(tThis) + "</td>" +
+        '<td colspan="2"></td><td class="num">' + fmtRM(tCum) + "</td><td></td></tr></tfoot></table>";
+    }
+
     // MEASUREMENT: the sheet (one row per pile, zone sub-totals) and under it
     // the figure claimed for each pile on each BQ line, which the office may change.
     function measurementView(claim) {
@@ -130,7 +178,7 @@
           return '<td class="num"><strong>' + (any ? (k.indexOf("m3") > -1 ? n2(s) : n3(s)) : "—") + "</strong></td>";
         }).join("");
         var kg = 0; list.forEach(function (r) { kg += steelKg(r) || 0; });
-        return '<tr><td colspan="11"><strong>' + escHtml(label) + " · " + list.length +
+        return "<tr><td><strong>" + escHtml(label) + '</strong></td><td colspan="10"><strong>' + list.length +
                (list.length === 1 ? " Pile" : " Piles") + "</strong></td>" + c +
                '<td class="num"><strong>' + Math.round(kg) + "</strong></td><td></td><td></td>" + (open ? "<td></td>" : "") + "</tr>";
       }
@@ -155,12 +203,13 @@
             SUM.map(function (k) { return '<td class="num">' + (k.indexOf("m3") > -1 ? n2(r[k]) : n3(r[k])) + "</td>"; }).join("") +
             '<td class="num">' + (steelKg(r) === null ? "—" : Math.round(steelKg(r))) + "</td>" +
             "<td>" + escHtml(bySize(r)) + "</td>" +
-            "<td>" + (r.figures_agreed ? '<span class="chip" title="' + esc(r.agreed_basis || "") + '">Agreed</span>' : "") + "</td>" +
-            (open ? '<td><button type="button" data-action="remove-pile" data-claim="' + claim.claim_no +
-                    '" data-pile="' + r.pile_id + '">Remove</button></td>' : "") +
+            "<td>" + (r.figures_agreed ? '<span class="badge badge-gray" title="' + esc(r.agreed_basis || "") + '">Agreed</span>' : "") + "</td>" +
+            (open ? '<td><span class="claim-actions" style="padding:0"><button type="button" data-action="remove-pile" data-claim="' +
+                    claim.claim_no + '" data-pile="' + r.pile_id + '">Remove</button></span></td>' : "") +
             "</tr>";
         }).join("") + (zones.length > 1 ? totalRow(z, byZone[z]) : "");
       }).join("") + totalRow("Total", m.sheet);
+      // a zone sub-total row reads "TOWER A | 2 Piles | sums"
 
       var sheet = '<div class="table-wrap table-sticky-first"><table><thead><tr>' +
         "<th>Pile</th><th>Zone</th><th>Date</th>" +
@@ -188,13 +237,14 @@
           "</tr>";
       }).join("");
       var qtable = '<h3 class="section-title" style="margin-top:14px">Quantity By Pile</h3>' +
-        '<div class="table-wrap"><table><thead><tr><th>#</th><th>Pile</th><th>Unit</th>' +
+        '<div class="table-wrap"><table class="claim-piles"><thead><tr><th>#</th><th>Pile</th><th>Unit</th>' +
         '<th class="num">Bore Log</th><th class="num">Claimed</th><th>Note</th><th>Client Note</th></tr></thead>' +
         "<tbody>" + qrows + "</tbody></table></div>" +
         '<div class="claim-actions">' +
         '<button type="button" data-action="save-piles" data-claim="' + claim.claim_no + '">Save Changes</button>' +
         '<button type="button" data-action="cancel-edit">Close</button></div>';
-      return sheet + qtable;
+      // .claim-measure stops the wide sheet from stretching the register row
+      return '<div class="claim-measure">' + sheet + qtable + "</div>";
     }
 
     // EDIT LINES: one qty input per BQ item (blank/0 = not claimed this claim);
@@ -221,12 +271,12 @@
       return '<table class="claim-lines">' +
              "<thead><tr><th>#</th><th>Description</th><th>Unit</th>" +
              '<th class="num">Rate</th><th class="num">Previous</th>' +
-             '<th class="num">This claim qty</th><th class="num">Amount</th></tr></thead>' +
+             '<th class="num">This Claim Qty</th><th class="num">Amount</th></tr></thead>' +
              "<tbody>" + rows + "</tbody>" +
-             '<tfoot><tr><td colspan="6">This claim total</td>' +
+             '<tfoot><tr><td colspan="6">This Claim Total</td>' +
              '<td class="num claim-live-total"></td></tr></tfoot></table>' +
              '<div class="claim-actions">' +
-             '<button type="button" data-action="save-lines" data-claim="' + claim.claim_no + '">Save lines</button>' +
+             '<button type="button" data-action="save-lines" data-claim="' + claim.claim_no + '">Save Lines</button>' +
              '<button type="button" data-action="cancel-edit">Cancel</button>' +
              '<span class="muted-line">blank or 0 = not claimed (an uncertified line is removed)</span></div>';
     }
@@ -260,12 +310,12 @@
       return '<table class="claim-lines">' +
              "<thead><tr><th>#</th><th>Description</th><th>Unit</th>" +
              '<th class="num">Rate</th><th class="num">Claimed</th>' +
-             '<th class="num">Certified qty</th><th>Client Note</th></tr></thead>' +
+             '<th class="num">Certified Qty</th><th>Client Note</th></tr></thead>' +
              "<tbody>" + rows + "</tbody></table>" +
              '<div class="claim-actions">' +
              '<label>certified date <input type="date" id="certify-date" value="' +
                esc(claim.certified_date || Dash.todayKL()) + '"></label>' +
-             '<button type="button" data-action="save-certify" data-claim="' + claim.claim_no + '">Save &amp; mark certified</button>' +
+             '<button type="button" data-action="save-certify" data-claim="' + claim.claim_no + '">Save &amp; Mark Certified</button>' +
              '<button type="button" data-action="cancel-edit">Cancel</button>' +
              '<span class="muted-line">blank = not certified</span></div>';
     }
@@ -293,7 +343,7 @@
         '<label>retention % <input type="number" id="nc-ret" step="0.5" min="0" max="100" value="10"></label>' +
         '<label>cap % of contract <input type="number" id="nc-cap" step="0.5" min="0" max="100" value="5"></label>' +
         '<label>remarks <input type="text" id="nc-remarks" size="24"></label>' +
-        '<button type="button" data-action="create-claim">Create — then enter quantities</button>' +
+        '<button type="button" data-action="create-claim">Create Claim</button>' +
         '<button type="button" data-action="cancel-edit">Cancel</button>' +
         "</div>";
     }
@@ -305,16 +355,16 @@
         b.push('<button type="button" data-action="draft-claim" data-claim="' + claim.claim_no + '">Draft From Bore Logs</button>');
       b.push('<button type="button" data-action="measure" data-claim="' + claim.claim_no + '">Measurement</button>');
       b = b.concat([
-        '<button type="button" data-action="edit-lines" data-claim="' + claim.claim_no + '">Edit lines</button>',
+        '<button type="button" data-action="edit-lines" data-claim="' + claim.claim_no + '">Edit Lines</button>',
         '<button type="button" data-action="certify" data-claim="' + claim.claim_no + '">Certify…</button>',
-        '<button type="button" data-action="edit-header" data-claim="' + claim.claim_no + '">Claim info…</button>'
+        '<button type="button" data-action="edit-header" data-claim="' + claim.claim_no + '">Claim Info…</button>'
       ]);
       if (claim.status === "certified")
-        b.push('<button type="button" data-action="mark-paid" data-claim="' + claim.claim_no + '">Mark paid</button>');
+        b.push('<button type="button" data-action="mark-paid" data-claim="' + claim.claim_no + '">Mark Paid</button>');
       if (claim.status === "paid")
-        b.push('<button type="button" data-action="unmark-paid" data-claim="' + claim.claim_no + '">Back to certified</button>');
+        b.push('<button type="button" data-action="unmark-paid" data-claim="' + claim.claim_no + '">Back To Certified</button>');
       if (claim.claim_no === maxClaimNo())
-        b.push('<button type="button" class="danger" data-action="delete-claim" data-claim="' + claim.claim_no + '">Delete claim…</button>');
+        b.push('<button type="button" class="danger" data-action="delete-claim" data-claim="' + claim.claim_no + '">Delete Claim…</button>');
       return '<div class="claim-actions">' + b.join("") + "</div>";
     }
 
@@ -327,7 +377,7 @@
         if (editing === "certify") return claimCertifyTable(c);
         if (editing === "measure") return measurementView(c);
         if (editing === "header")  return claimHeaderForm(c) + claimLinesTable(CL.linesByClaim[c.claim_no] || [], c);
-        return claimActionsBar(c) + claimLinesTable(CL.linesByClaim[c.claim_no] || [], c);
+        return claimActionsBar(c) + claimLinesTable(CL.linesByClaim[c.claim_no] || [], c) + certifiedBreakdown(c);
       });
     }
 
@@ -387,11 +437,11 @@
       var newBtn = (CL.edit && CL.edit.mode === "new")
         ? newClaimForm()
         : '<div class="claim-actions" style="padding:0 0 10px">' +
-          '<button type="button" data-action="new-claim-form">+ New claim</button></div>';
+          '<button type="button" data-action="new-claim-form">+ New Claim</button></div>';
 
       el.innerHTML =
         err + ok + (CL.sum ? claimsSummaryCards(CL.sum) : "") + honesty + readyPanel() + newBtn +
-        '<h2 class="section-title">Claim register (' + CL.register.length + ")</h2>" +
+        '<h2 class="section-title">Claim Register (' + CL.register.length + ")</h2>" +
         claimRegisterTable() + bqStatusBlock(CL.bq);
       updateLiveTotals(el);
     }

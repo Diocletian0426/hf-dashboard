@@ -1692,6 +1692,21 @@ table.claim-lines input.qty {
   width: 92px; text-align: right; padding: 3px 6px;
   border: 1px solid var(--line-strong); border-radius: var(--r-sm);
 }
+/* claims drafted from bore logs (DB 0151). The measurement sheet is far wider
+   than the page; width 0 + min-width 100% keeps its own scroll box from
+   stretching the register row it sits in, so only the sheet scrolls. */
+.claim-measure { width: 0; min-width: 100%; }
+.claim-measure > .table-wrap { margin: 0 var(--sp-3); }
+.claim-measure > h3 { margin-left: var(--sp-3); }
+table.claim-piles { font-size: 12.5px; }
+table.claim-piles th, table.claim-piles td { padding: 6px 10px; position: static; box-shadow: none; }
+table.claim-piles input, table.claim-lines input.cert-note {
+  font-family: var(--font); font-size: 12.5px; color: var(--ink);
+  padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+}
+table.claim-piles input.pq { width: 92px; text-align: right; }
+table.claim-piles input.pq-note, table.claim-piles input.pq-client,
+table.claim-lines input.cert-note { width: 100%; min-width: 190px; }
 
 /* ---- manpower / machine move controls ---- */
 .mp-controls {
