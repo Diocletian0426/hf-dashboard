@@ -838,6 +838,25 @@
     // the number a correction names: none on a one-shift day (the whole-day ruling,
     // as before); the shift that counts once another of the day is removed
     function ruledShiftNo(r) { return removedCount(r) ? liveShiftNo(r) : null; }
+    /* ---- EDIT HOURS, SHIFT BY SHIFT (owner, 18 Dec 2026) ------------------------
+       A day with two or more shifts still counting could not be corrected here: the
+       page sent the office to Exceptions, and a shift with both punches (a double
+       tap at 7:33 PM that was meant as the overtime punch-in) is not an exception,
+       so no screen could rule it. Now the same panel corrects ONE shift of such a
+       day: the office picks the shift (the list Remove Shift uses), the form is that
+       shift's own times, and the ruling is saved on that shift's number.
+       The database's timing: a past day, or today once THAT shift has a punch-out. */
+    function shiftEditable(r, x) {
+      var day = String(r.work_date).slice(0, 10), today = Dash.todayKL();
+      return !!x && !x.removed && (day < today || (day === today && !!(x.out_at || x.raw_out_at)));
+    }
+    function editableShifts(r) { return shiftsOf(r).filter(function (x) { return shiftEditable(r, x); }); }
+    function multiEditable(r) {
+      return Dash.can("attendance.edit") && !r.all_removed && countingShifts(r) > 1 && editableShifts(r).length > 0;
+    }
+    function shiftByNo(r, n) {
+      return shiftsOf(r).filter(function (x) { return Number(x.shift_no) === Number(n); })[0] || null;
+    }
     // the demo stays the demo (fix 8, 28 Oct 2026): a link out to Exceptions or
     // Requests carries demo=1, so it opens that page's demo, never the live one
     var DEMO_Q = new URLSearchParams(location.search).get("demo") === "1";
@@ -1786,9 +1805,12 @@
       var gone = !!x.removed;
       var restore = gone && Dash.can("attendance.edit")
         ? ' · <a href="#" class="fix-link" data-shift-restore="' + esc(s.staff_id) + "|" + esc(String(s.work_date).slice(0, 10)) + "|" + x.shift_no + '">Restore Shift</a>' : "";
+      // 18 Dec 2026: on a day with several shifts counting, each one is corrected from its own line
+      var edit = (!gone && countingShifts(s) > 1 && Dash.can("attendance.edit") && shiftEditable(s, x))
+        ? ' <a href="#" class="fix-link sg-edit" data-shift-edit="' + esc(s.staff_id) + "|" + esc(String(s.work_date).slice(0, 10)) + "|" + x.shift_no + '">Edit Hours</a>' : "";
       return '<div class="shift-group' + (gone ? " is-removed" : "") + '">' +
         '<p class="sg-head"><span class="sg-title">Shift ' + x.shift_no + " · " + esc(shiftSpan(x, gone)) + "</span>" +
-          (gone ? ' <span class="sg-tag">Removed</span>' : x.entered_by_office ? ' <span class="sg-tag">Entered By The Office</span>' : "") + "</p>" +
+          (gone ? ' <span class="sg-tag">Removed</span>' : x.entered_by_office ? ' <span class="sg-tag">Entered By The Office</span>' : x.corrected ? ' <span class="sg-tag">Corrected</span>' : "") + edit + "</p>" +
         (mine.length ? '<ul class="punch-lines">' + mine.map(punchLine).join("") + "</ul>" : "") +
         (gone ? '<p class="detail-note sg-why">Removed By The Office' +
                 esc((x.removed_reason ? " · " + capFirst(x.removed_reason) : "") + (x.removed_by_name ? " · " + x.removed_by_name : "") +
@@ -1979,12 +2001,25 @@
       return '<p class="detail-note unpriced-note"><strong>' + esc(p.word) + "</strong> — " + esc(how) +
              (Dash.can("attendance.edit") && p.why !== "Still Open" ? ' · <a class="fix-link" href="' + demoHref("exceptions.html") + '">Exceptions \u2197</a>' : "") + "</p>";
     }
-    // two shifts in one day cannot be ruled from this form (several_shifts): say so —
-    // the shifts that count (fix 5), a removed one is not ruled
+    // several shifts in one day (the shifts that count; a removed one is not ruled): each is
+    // corrected on its own, from its line below (18 Dec 2026; before, only on the Exceptions page)
     function twoShiftNote(s) {
       return (countingShifts(s) > 1 && Dash.can("attendance.edit"))
-        ? '<p class="detail-note"><strong>' + countingShifts(s) + " shifts this day</strong> — settle them one by one on the " +
-          '<a class="fix-link" href="' + demoHref("exceptions.html") + '">Exceptions page \u2197</a>.</p>' : "";
+        ? '<p class="detail-note"><strong>' + countingShifts(s) + " Shifts This Day</strong> · Edit Hours On Each Shift</p>" : "";
+    }
+    // the office's ruling standing on ONE shift (a several-shift day): who, when, the times it set, the reason
+    function shiftCorrectionBlock(x) {
+      if (!x || !x.corrected) return "";
+      var by = x.corrected_by_name ? " · " + x.corrected_by_name : "";
+      var at = x.corrected_at ? " · " + Dash.klDateTime(x.corrected_at) : "";
+      return '<div class="amend-note">' +
+        '<p class="detail-note"><strong>Shift ' + x.shift_no + " Corrected By The Office</strong>" + esc(by + at) + "</p>" +
+        '<ul class="punch-lines">' +
+          provLine("IN",  x.corrected_in  ? x.in_at  : null) +
+          provLine("OUT", x.corrected_out ? x.out_at : null) +
+        "</ul>" +
+        '<p class="detail-note">Reason: <em>' + esc(capFirst(x.reason) || "—") + "</em></p>" +
+      "</div>";
     }
     // one day row of the day table (the detail row under it is added by the caller)
     function dayRowHtml(s, i) {
@@ -2034,6 +2069,35 @@
       return { id: "att", workDate: String(r.work_date).slice(0, 10), inAt: r.first_in_at, outAt: r.last_out_at,
                officialInAt: r.corrected_in_at || r.first_in_at, officialOutAt: r.corrected_out_at || r.last_out_at,
                adjusted: !!r.has_correction };
+    }
+    // one shift of a several-shift day: the worker's own taps, and the times as paid over them
+    function corrSpecShift(r, x) {
+      return { id: "att", workDate: String(r.work_date).slice(0, 10), inAt: x.raw_in_at || null, outAt: x.raw_out_at || null,
+               officialInAt: x.in_at || x.raw_in_at || null, officialOutAt: x.out_at || x.raw_out_at || null,
+               adjusted: !!x.corrected };
+    }
+    // the shift being corrected on a several-shift day (null: a one-shift day, or none picked yet)
+    function corrShift() {
+      return (CORR.open && CORR.multi && CORR.shift) ? shiftByNo(CORR.row, CORR.shift) : null;
+    }
+    // may the form be used now? A one-shift day by the day's rule; a several-shift day by the picked shift's
+    function corrCan() {
+      if (!CORR.multi) return corrEditable(CORR.row);
+      return Dash.can("attendance.edit") && shiftEditable(CORR.row, corrShift());
+    }
+    // the taps the form starts from: the picked shift's, else the day's first in and last out
+    function corrTaps() {
+      var x = corrShift(), r = CORR.row;
+      return x ? { inAt: x.raw_in_at || null, outAt: x.raw_out_at || null } : { inAt: r.first_in_at, outAt: r.last_out_at };
+    }
+    function corrPickShift(n) {
+      var x = shiftByNo(CORR.row, n);
+      if (!x) return;
+      var why = CORR.form ? CORR.form.why : "";
+      CORR.shift = Number(n); CORR.spec = corrSpecShift(CORR.row, x); CORR.form = CorrectForm.start(CORR.spec);
+      CORR.form.why = why || "";                      // a reason already typed is kept; the times are the new shift's
+      CORR.err = ""; CORR.invalid = ""; CORR.preview = null; CORR.previewKey = ""; CORR.askRemove = false;
+      corrRender(); corrPreview();
     }
     /* ---- COMPARE WITH CREW in the panel (owner, 7 Dec 2026) ---------------------------
        The panel a day is decided in (opened from the Day view and from a worker's days in the
@@ -2101,12 +2165,18 @@
         if (!CORR.busy) { CORR.askClose = true; CORR.next = { r: r, view: view, opts: opts }; corrRender(); }
         return;
       }
-      var spec = corrSpec(r);
+      var mode = (opts && opts.mode) || "correct";
+      // 18 Dec 2026: several shifts still counting = one shift at a time. The shift asked for, or
+      // the only one that can be corrected, is picked; otherwise the office picks from the list
+      var multi = mode === "correct" && countingShifts(r) > 1, pick = (opts && opts.shift) || null;
+      if (multi && !pick) { var can = editableShifts(r); if (can.length === 1) pick = Number(can[0].shift_no); }
+      var px = multi && pick ? shiftByNo(r, pick) : null;
+      var spec = px ? corrSpecShift(r, px) : corrSpec(r);
       CORR = { open: true, view: view, row: r, spec: spec, form: CorrectForm.start(spec), punches: null,
                busy: false, err: "", invalid: "", preview: null, previewKey: "", note: "",
                askClose: false, askRemove: !!(opts && opts.askRemove),
-               mode: (opts && opts.mode) || "correct", kind: (opts && opts.kind) || "",
-               shift: (opts && opts.shift) || null };
+               mode: mode, kind: (opts && opts.kind) || "",
+               multi: multi, shift: multi ? (px ? Number(pick) : null) : ((opts && opts.shift) || null) };
       corrRender();
       var el = document.getElementById("corr-panel");
       el.hidden = false; el.scrollTop = 0; el.focus();
@@ -2219,7 +2289,8 @@
       var r = CORR.row, s = CORR.spec, h = hoursOf(r), p = payOf(r), f = CORR.form;
       var code = CODES[r.staff_id] || "", co = companyName(COMPANY[r.staff_id]);
       var acting = CORR.mode !== "correct";                 // accept / keep / undo, not a time change
-      var editable = corrEditable(r) && !acting;
+      var x = CORR.multi ? corrShift() : null;              // the one shift being corrected on a several-shift day
+      var editable = corrCan() && !acting;
       var TITLES = { "accept-long": "Confirm Attendance", "accept-early": "Credit Early Start", "accept-early_keep": "Keep From Day Start",
                      "undo-long": "Undo Acceptance", "undo-early": "Undo Early Start Credit", "undo-early_keep": "Undo Keep From Day Start" };
       var eyebrow = acting ? (TITLES[CORR.mode + "-" + CORR.kind] || "Attendance Correction") : "Attendance Correction";
@@ -2228,9 +2299,15 @@
       var note = CORR.note ? '<div class="banner banner-green corr-note">' + esc(CORR.note) + "</div>" : "";
 
       // Punch Times: the tap beside the time to be paid from; a changed value lights up
-      var pin = null, pout = null;
-      (CORR.punches || []).forEach(function (x) { if (x.punch_type === "in" && !pin) pin = x; if (x.punch_type === "out") pout = x; });
-      var tapIn = r.first_in_at, tapOut = r.last_out_at;
+      var pin = null, pout = null, taps = corrTaps();
+      var tapIn = taps.inAt, tapOut = taps.outAt;
+      var sameT = function (a, b) { return !!a && !!b && new Date(a).getTime() === new Date(b).getTime(); };
+      (CORR.punches || []).forEach(function (q) {
+        if (x) {                                            // the picked shift's own two punches
+          if (q.punch_type === "in" && sameT(q.punched_at, tapIn)) pin = q;
+          if (q.punch_type === "out" && sameT(q.punched_at, tapOut)) pout = q;
+        } else { if (q.punch_type === "in" && !pin) pin = q; if (q.punch_type === "out") pout = q; }
+      });
       var inChanged = editable && !!f.tIn && f.tIn !== CorrectForm.klHHMM(tapIn);
       var outChanged = editable && !!f.tOut && (f.tOut !== CorrectForm.klHHMM(tapOut) || !!f.next !== (CorrectForm.klDate(tapOut) > s.workDate));
       var dis = CORR.busy ? " disabled" : "";
@@ -2243,13 +2320,26 @@
         return '<input type="time" class="corr-time" data-cf="' + k + '" step="60" value="' + esc(val) + '"' + bad(k) + dis + ">" +
                '<span class="orig-check corr-state" data-state="' + k + '">' + corrStateWord(k) + "</span>";
       }
-      var corrIn = corrCell("tIn", f.tIn, effIn(r));
-      var corrOut = corrCell("tOut", f.tOut, effOut(r));
+      var corrIn = corrCell("tIn", f.tIn, x ? x.in_at : effIn(r));
+      var corrOut = corrCell("tOut", f.tOut, x ? x.out_at : effOut(r));
       // a correction rules the times; the location check stays what it was (owner, 27 Oct 2026)
       var lc = locOf(r);
       var locLine = editable && lc.key === "bad"
         ? '<p class="detail-note corr-loc">Location stays ' + esc(lc.word) + ". A correction changes the times only.</p>" : "";
-      var times = '<p class="detail-head">Punch Times</p>' +
+      // WHICH SHIFT (18 Dec 2026): a several-shift day lists its counting shifts; the form below is the picked one's
+      var which = "";
+      if (CORR.multi) {
+        which = '<p class="detail-head">Which Shift</p><div class="sp-list" role="radiogroup" aria-label="Which shift">' +
+          shiftsOf(r).filter(function (c) { return !c.removed; }).map(function (c) {
+            var picked = Number(CORR.shift) === Number(c.shift_no), off = !shiftEditable(r, c), loc = shiftLocation(c);
+            var side = off ? "Still Running" : c.corrected ? "Corrected" : loc.word;
+            return '<label class="sp-choice' + (picked ? " is-on" : "") + (off ? " is-off" : "") + '">' +
+              '<input type="radio" name="sp-shift" data-sp-shift="' + c.shift_no + '"' + (picked ? " checked" : "") + (off ? " disabled" : dis) + ">" +
+              '<span class="sp-main"><b>Shift ' + c.shift_no + "</b> · " + esc(shiftSpan(c, false)) + "</span>" +
+              '<span class="sp-side' + (!off && !c.corrected && loc.warn ? " is-warn" : "") + '">' + esc(side) + "</span></label>";
+          }).join("") + "</div>";
+      }
+      var times = (CORR.multi && !x) ? "" : '<p class="detail-head">Punch Times' + (x ? " · Shift " + x.shift_no : "") + "</p>" +
         '<div class="corr-grid">' +
           '<span></span><span class="gh">Original</span><span class="gh">Corrected</span>' +
           '<span class="gk">In</span><div data-cell="in"' + (inChanged ? ' class="changed"' : "") + ">" + origCell(tapIn, pin) + "</div><div data-cell=\"in-new\"" + (inChanged ? ' class="changed"' : "") + ">" + corrIn + "</div>" +
@@ -2285,8 +2375,9 @@
       }
 
       // the standing ruling, with the way to take it back
-      var standing = correctionBlock(r) +
-        (editable && r.has_correction && !CORR.askRemove
+      var hasRuling = CORR.multi ? !!(x && x.corrected) : !!r.has_correction;
+      var standing = (CORR.multi ? shiftCorrectionBlock(x) : correctionBlock(r)) +
+        (editable && hasRuling && !CORR.askRemove
           ? '<p class="detail-note"><a href="#" class="fix-link" data-corr="remove-ask">Remove This Correction</a></p>' : "") +
         (editable && CORR.askRemove
           ? '<div class="corr-ask"><span class="q">Remove this correction? The worker\u2019s own punch times stand again.</span>' +
@@ -2312,7 +2403,7 @@
         if (CORR.askClose) foot = closeAskFoot();
       } else if (!editable && Dash.can("attendance.edit")) {
         why = r.all_removed ? '<p class="detail-note">The day\u2019s shifts are removed. Restore a shift to correct it.</p>'
-            : countingShifts(r) > 1 ? twoShiftNote(r) : '<p class="detail-note">A shift can be corrected once it has a punch-out.</p>';
+            : (CORR.multi && !x) ? "" : '<p class="detail-note">A shift can be corrected once it has a punch-out.</p>';
       }
       if (editable) {
         foot = CORR.askClose ? closeAskFoot()
@@ -2322,7 +2413,7 @@
             '<button type="button" class="btn btn-primary" data-cf-save' + (corrCanSave() ? "" : " disabled") + ">" + (CORR.busy ? "Saving…" : "Save Correction") + "</button>" +
             "</div>";
       }
-      el.innerHTML = head + note + times + hours + reason + standing + why + details + crewSection(r) + foot;
+      el.innerHTML = head + note + which + times + hours + reason + standing + why + details + crewSection(r) + foot;
       corrPaintPreview();
     }
     // the After area, one state at a time and never a dash (owner, 27 Oct 2026):
@@ -2337,7 +2428,7 @@
       var box = document.getElementById("corr-after");
       if (!box) return;
       var p = CORR.preview, main = "", sub = "", diff = "", figure = false;
-      if (p === null || p === undefined) main = CORR.mode === "correct" ? "No Changes Yet" : "Priced After Saving";
+      if (p === null || p === undefined) main = CORR.mode !== "correct" ? "Priced After Saving" : (CORR.multi && !CORR.shift) ? "Pick A Shift" : "No Changes Yet";
       else if (p === "pending") main = "Pricing\u2026";
       else if (p === "none") main = "Priced After Saving";
       else if (p === "check") main = "Check The Times";
@@ -2369,7 +2460,14 @@
     // the figure the ruling WOULD give — asked of the database, never worked out here
     async function corrPreview() {
       if (CORR.open && (CORR.mode === "remove" || CORR.mode === "restore")) return shiftPanelPreview();
-      if (!CORR.open || !CORR.form || !corrEditable(CORR.row)) return;
+      if (!CORR.open || !CORR.form) return;
+      // a several-shift day (18 Dec 2026): price_shift prices one pair as a whole day, which is not this
+      // day's figure, so no figure is guessed here; the row shows the day's hours the moment it is saved
+      if (CORR.multi) {
+        CORR.preview = (corrShift() && (corrEdited("tIn") || corrEdited("tOut"))) ? "none" : null;
+        CORR.previewKey = ""; corrPaintPreview(); return;
+      }
+      if (!corrEditable(CORR.row)) return;
       if (CORR.mode !== "correct") {                      // accept / keep / undo: the times as paid, priced as the mark would leave them
         var rr = CORR.row, aIn = effIn(rr), aOut = effOut(rr), undoLong = CORR.mode === "undo" && CORR.kind === "long";
         // 0124/0130: a shift over 20 h (16 h until 0130) that is not accepted has no figure — unless a
@@ -2410,9 +2508,9 @@
     // what a typed change does at once, without re-rendering the form (focus stays)
     function corrTouch() {
       if (CORR.mode === "remove" || CORR.mode === "restore") { shiftPanelTouch(); return; }
-      var el = document.getElementById("corr-panel"), f = CORR.form, r = CORR.row, s = CORR.spec;
-      var inChanged = !!f.tIn && f.tIn !== CorrectForm.klHHMM(r.first_in_at);
-      var outChanged = !!f.tOut && (f.tOut !== CorrectForm.klHHMM(r.last_out_at) || !!f.next !== (CorrectForm.klDate(r.last_out_at) > s.workDate));
+      var el = document.getElementById("corr-panel"), f = CORR.form, r = CORR.row, s = CORR.spec, taps = corrTaps();
+      var inChanged = !!f.tIn && f.tIn !== CorrectForm.klHHMM(taps.inAt);
+      var outChanged = !!f.tOut && (f.tOut !== CorrectForm.klHHMM(taps.outAt) || !!f.next !== (CorrectForm.klDate(taps.outAt) > s.workDate));
       ["in", "in-new"].forEach(function (k) { var c = el.querySelector('[data-cell="' + k + '"]'); if (c) c.classList.toggle("changed", inChanged); });
       ["out", "out-new"].forEach(function (k) { var c = el.querySelector('[data-cell="' + k + '"]'); if (c) c.classList.toggle("changed", outChanged); });
       var si = el.querySelector('[data-state="tIn"]');  if (si) si.textContent = corrStateWord("tIn");
@@ -2621,9 +2719,9 @@
       CORR.busy = true; CORR.err = ""; CORR.invalid = ""; corrRender();
       try {
         // a day whose other shift was removed rules the one that counts, by its number (fix 5)
-        var res = await Dash.setDayCorrection(r.staff_id, date, got.inISO, got.outISO, got.why, ruledShiftNo(r));
+        var res = await Dash.setDayCorrection(r.staff_id, date, got.inISO, got.outISO, got.why, CORR.multi ? CORR.shift : ruledShiftNo(r));
         if (res && res.ok) {
-          saved = "Saved — " + r.full_name + "\u2019s hours for " + friendlyDate(date) + " are now " +
+          saved = "Saved — " + r.full_name + "\u2019s " + (CORR.multi ? "shift " + CORR.shift + " on " : "hours for ") + friendlyDate(date) + (CORR.multi ? " is now " : " are now ") +
                   String(res.in_at_local || "").slice(11) + " to " + String(res.out_at_local || "").slice(11) +
                   ". The worker will see the reason in their app.";
         } else CORR.err = "Could not save the correction: " + ((res && res.message) || (res && res.code) || "unknown error");
@@ -2662,9 +2760,9 @@
       CORR.busy = true; CORR.err = ""; corrRender();
       try {
         // a shift's own ruling once another shift of the day is removed (fix 5)
-        var res = await Dash.clearDayCorrection(r.staff_id, date, ruledShiftNo(r));
+        var res = await Dash.clearDayCorrection(r.staff_id, date, CORR.multi ? CORR.shift : ruledShiftNo(r));
         if (res && res.ok) {
-          saved = "Correction removed — " + r.full_name + "\u2019s own punch times for " + friendlyDate(date) + " stand again.";
+          saved = "Correction removed — " + r.full_name + "\u2019s own punch times for " + friendlyDate(date) + (CORR.multi ? " shift " + CORR.shift : "") + " stand again.";
         } else CORR.err = "Could not remove the correction: " + ((res && res.message) || (res && res.code) || "unknown error");
       } catch (e) { CORR.err = "Could not remove the correction: " + (e.message || e); }
       if (saved) { await corrDone(r, date, saved); return; }   // the re-read is its own step (fix 2)
@@ -2674,6 +2772,10 @@
       var el = document.getElementById("corr-panel"), timer = null;
       function onTyped(ev) {                           // input while typing, change on a time picker
         var sp = ev.target.getAttribute && ev.target.getAttribute("data-sp-shift");
+        if (sp && CORR.open && CORR.mode === "correct") {   // Edit Hours on a several-shift day: the form becomes that shift's
+          if (Number(sp) !== Number(CORR.shift)) corrPickShift(Number(sp));
+          return;
+        }
         if (sp && CORR.open) {                           // Remove / Restore: a shift picked
           CORR.shift = Number(sp); CORR.err = ""; shiftPanelRender(); shiftPanelPreview(); return;
         }
@@ -2744,7 +2846,11 @@
       var m = document.getElementById("row-menu");
       if (!r) return;
       var day = String(r.work_date).slice(0, 10), items = [];
-      if (countingShifts(r) > 1) items.push('<a class="rm-item" role="menuitem" href="' + demoHref("exceptions.html") + '">Rule On Exceptions \u2197</a>');
+      if (countingShifts(r) > 1) {
+        // 18 Dec 2026: each shift of the day is corrected here, in the panel; Exceptions keeps its own answers
+        if (multiEditable(r)) items.push('<button type="button" class="rm-item" role="menuitem" data-menu="edit">Edit Hours\u2026</button>');
+        items.push('<a class="rm-item" role="menuitem" href="' + demoHref("exceptions.html") + '">Rule On Exceptions \u2197</a>');
+      }
       else if (day > Dash.todayKL() || (day === Dash.todayKL() && !shiftEnded(r)))
         items.push('<span class="rm-item is-off" role="menuitem" aria-disabled="true">Edit Hours<small>Once the shift ends</small></span>');
       else if (!r.all_removed) {
@@ -2810,6 +2916,14 @@
         if (act.indexOf("undo-") === 0) corrOpen(r, view, { mode: "undo", kind: act.slice(5) });
         if (act === "remove-shift") corrOpen(r, view, { mode: "remove" });
         if (act === "restore-shift") corrOpen(r, view, { mode: "restore" });
+        return;
+      }
+      // Edit Hours on one shift, from its line in the day drawer (18 Dec 2026)
+      var el2 = t.closest ? t.closest("[data-shift-edit]") : null;
+      if (el2) {
+        ev.preventDefault();
+        var ek = el2.getAttribute("data-shift-edit").split("|"), er = rowFor("day", ek[0], ek[1]);
+        if (er) corrOpen(er, "day", { shift: Number(ek[2]) });
         return;
       }
       // Restore Shift, from a removed shift in the day drawer
