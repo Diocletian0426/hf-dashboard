@@ -3820,6 +3820,7 @@ table.corr-crew .crew-tag { margin-left: 6px; font-size: 12px; font-weight: 400;
 .shift-group .sg-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #eef1f6; color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .shift-group.is-removed .sg-title, .shift-group.is-removed .pl-time { text-decoration: line-through; color: var(--ink-3); }
 .shift-group .sg-why { margin: 2px 0 0; }
+.shift-group .sg-edit { margin-left: 10px; font-size: 13px; font-weight: 400; }
 .sp-list { display: flex; flex-direction: column; gap: 6px; }
 .sp-choice { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px;
              border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; cursor: pointer; font-size: 14px; }
